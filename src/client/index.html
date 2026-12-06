@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -177,6 +177,20 @@
       color: #9b1c1c;
       font-weight: 700;
     }
+
+    #pause-banner {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border: 2px solid #c45c26;
+      background: #fff3e8;
+      color: var(--dark-blue);
+      font-weight: 700;
+    }
+
+    .player--offline {
+      opacity: 0.7;
+      font-style: italic;
+    }
     .accuse-panel {
       margin-top: 16px;
       padding-top: 12px;
@@ -324,6 +338,7 @@
         <button id="start-btn" class="btn btn--primary" disabled>Start Game</button>
         <p id="start-hint"></p>
       </div>
+      <button type="button" id="leave-lobby-btn" class="btn" hidden>Leave lobby</button>
     </section>
   </div>
 
@@ -334,9 +349,11 @@
       <p id="result-detail"></p>
     </div>
     <p id="turn-status"></p>
+    <p id="pause-banner" hidden></p>
     <p id="elimination-note" class="elimination-note" hidden>
       Your accusation was wrong, so you're out. You can still show cards to disprove suggestions.
     </p>
+    <button type="button" id="leave-game-btn" class="btn">Leave game</button>
     <div class="board-placeholder">Game board</div>
     <div id="turn-actions" hidden>
       <h3>Your move</h3>

@@ -164,6 +164,12 @@ function requireInProgress(game) {
   if (!game?.board || game.phase !== GAME_PHASE.IN_PROGRESS) {
     throw new GameError(ERROR_CODES.ACTION_NOT_ALLOWED, "Game is not in progress.");
   }
+  if (game.paused) {
+    throw new GameError(
+      ERROR_CODES.GAME_PAUSED,
+      "The game is paused while a player reconnects.",
+    );
+  }
 }
 
 function requireTurn(game, playerId) {
