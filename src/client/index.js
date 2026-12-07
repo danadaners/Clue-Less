@@ -81,37 +81,40 @@ const TOKEN_STYLE = {
   professor_plum: { short: "PL", color: "#6b3fa0" },
 };
 
-/** 3x3 rooms with hallway cells between them (locationId or null for empty). */
+/**
+ * Contiguous 5×5 manor board: rooms, hallways, and courtyard fills
+ * (no empty gaps between corridors).
+ */
 const BOARD_CELLS = [
-  { kind: "room", locationId: "room:study", title: "Study" },
-  { kind: "hallway", locationId: "hallway:hall:study", title: "" },
-  { kind: "room", locationId: "room:hall", title: "Hall" },
-  { kind: "hallway", locationId: "hallway:hall:lounge", title: "" },
-  { kind: "room", locationId: "room:lounge", title: "Lounge" },
+  { kind: "room", locationId: "room:study", title: "Study", room: "study" },
+  { kind: "hallway", locationId: "hallway:hall:study", axis: "h" },
+  { kind: "room", locationId: "room:hall", title: "Hall", room: "hall" },
+  { kind: "hallway", locationId: "hallway:hall:lounge", axis: "h" },
+  { kind: "room", locationId: "room:lounge", title: "Lounge", room: "lounge" },
 
-  { kind: "hallway", locationId: "hallway:library:study", title: "" },
-  { kind: "empty", locationId: null, title: "" },
-  { kind: "hallway", locationId: "hallway:billiard_room:hall", title: "" },
-  { kind: "empty", locationId: null, title: "" },
-  { kind: "hallway", locationId: "hallway:dining_room:lounge", title: "" },
+  { kind: "hallway", locationId: "hallway:library:study", axis: "v" },
+  { kind: "yard" },
+  { kind: "hallway", locationId: "hallway:billiard_room:hall", axis: "v" },
+  { kind: "yard" },
+  { kind: "hallway", locationId: "hallway:dining_room:lounge", axis: "v" },
 
-  { kind: "room", locationId: "room:library", title: "Library" },
-  { kind: "hallway", locationId: "hallway:billiard_room:library", title: "" },
-  { kind: "room", locationId: "room:billiard_room", title: "Billiard Room" },
-  { kind: "hallway", locationId: "hallway:billiard_room:dining_room", title: "" },
-  { kind: "room", locationId: "room:dining_room", title: "Dining Room" },
+  { kind: "room", locationId: "room:library", title: "Library", room: "library" },
+  { kind: "hallway", locationId: "hallway:billiard_room:library", axis: "h" },
+  { kind: "room", locationId: "room:billiard_room", title: "Billiard Room", room: "billiard_room" },
+  { kind: "hallway", locationId: "hallway:billiard_room:dining_room", axis: "h" },
+  { kind: "room", locationId: "room:dining_room", title: "Dining Room", room: "dining_room" },
 
-  { kind: "hallway", locationId: "hallway:conservatory:library", title: "" },
-  { kind: "empty", locationId: null, title: "" },
-  { kind: "hallway", locationId: "hallway:ballroom:billiard_room", title: "" },
-  { kind: "empty", locationId: null, title: "" },
-  { kind: "hallway", locationId: "hallway:dining_room:kitchen", title: "" },
+  { kind: "hallway", locationId: "hallway:conservatory:library", axis: "v" },
+  { kind: "yard" },
+  { kind: "hallway", locationId: "hallway:ballroom:billiard_room", axis: "v" },
+  { kind: "yard" },
+  { kind: "hallway", locationId: "hallway:dining_room:kitchen", axis: "v" },
 
-  { kind: "room", locationId: "room:conservatory", title: "Conservatory" },
-  { kind: "hallway", locationId: "hallway:ballroom:conservatory", title: "" },
-  { kind: "room", locationId: "room:ballroom", title: "Ballroom" },
-  { kind: "hallway", locationId: "hallway:ballroom:kitchen", title: "" },
-  { kind: "room", locationId: "room:kitchen", title: "Kitchen" },
+  { kind: "room", locationId: "room:conservatory", title: "Conservatory", room: "conservatory" },
+  { kind: "hallway", locationId: "hallway:ballroom:conservatory", axis: "h" },
+  { kind: "room", locationId: "room:ballroom", title: "Ballroom", room: "ballroom" },
+  { kind: "hallway", locationId: "hallway:ballroom:kitchen", axis: "h" },
+  { kind: "room", locationId: "room:kitchen", title: "Kitchen", room: "kitchen" },
 ];
 
 /** Outer-corner badge for rooms with a secret passage. */
@@ -121,6 +124,89 @@ const SECRET_PASSAGE_CORNER = {
   "room:conservatory": "bottom-left",
   "room:kitchen": "bottom-right",
 };
+
+/** Simple SVG furniture sketches for each room (viewBox 120×80). */
+const ROOM_ART = {
+  study: `
+    <rect x="8" y="10" width="28" height="58" fill="#6b4f2f"/>
+    <rect x="12" y="16" width="20" height="6" fill="#c9a66b"/>
+    <rect x="12" y="28" width="20" height="6" fill="#8f6a3d"/>
+    <rect x="12" y="40" width="20" height="6" fill="#c9a66b"/>
+    <rect x="50" y="42" width="44" height="18" fill="#4a3728"/>
+    <rect x="56" y="34" width="14" height="10" fill="#2f4a66"/>
+    <circle cx="98" cy="22" r="8" fill="#d7b56d"/>
+    <rect x="96" y="30" width="4" height="18" fill="#7a6240"/>`,
+  hall: `
+    <rect x="40" y="8" width="40" height="64" fill="#b9a789"/>
+    <path d="M44 66 H76 L70 50 H50 Z" fill="#8d7655"/>
+    <path d="M48 50 H72 L68 36 H52 Z" fill="#a08a66"/>
+    <path d="M52 36 H68 L64 22 H56 Z" fill="#b59b72"/>
+    <rect x="18" y="20" width="14" height="40" fill="#6e563d"/>
+    <rect x="88" y="20" width="14" height="40" fill="#6e563d"/>`,
+  lounge: `
+    <rect x="18" y="38" width="70" height="24" rx="6" fill="#8b3a4a"/>
+    <rect x="18" y="30" width="14" height="18" rx="4" fill="#8b3a4a"/>
+    <rect x="74" y="30" width="14" height="18" rx="4" fill="#8b3a4a"/>
+    <rect x="28" y="18" width="22" height="12" fill="#d7c4a3"/>
+    <circle cx="98" cy="24" r="7" fill="#e7c76a"/>
+    <rect x="96" y="30" width="4" height="20" fill="#6a563c"/>`,
+  library: `
+    <rect x="10" y="8" width="100" height="64" fill="#5d4030"/>
+    <rect x="14" y="14" width="18" height="52" fill="#7a5230"/>
+    <rect x="36" y="14" width="18" height="52" fill="#6b4423"/>
+    <rect x="58" y="14" width="18" height="52" fill="#7a5230"/>
+    <rect x="80" y="14" width="26" height="52" fill="#6b4423"/>
+    <rect x="16" y="20" width="14" height="5" fill="#c9a66b"/>
+    <rect x="38" y="30" width="14" height="5" fill="#d7b56d"/>
+    <rect x="60" y="24" width="14" height="5" fill="#b9894d"/>
+    <rect x="84" y="36" width="18" height="5" fill="#c9a66b"/>`,
+  billiard_room: `
+    <rect x="18" y="28" width="84" height="34" rx="4" fill="#2f6b3a"/>
+    <rect x="22" y="32" width="76" height="26" fill="#3f8a4c"/>
+    <circle cx="40" cy="45" r="4" fill="#f2f2f2"/>
+    <circle cx="62" cy="42" r="4" fill="#c41e3a"/>
+    <circle cx="78" cy="48" r="4" fill="#202c4c"/>
+    <rect x="12" y="58" width="8" height="10" fill="#5a4632"/>
+    <rect x="100" y="58" width="8" height="10" fill="#5a4632"/>`,
+  dining_room: `
+    <ellipse cx="60" cy="42" rx="38" ry="20" fill="#7a5230"/>
+    <ellipse cx="60" cy="42" rx="30" ry="14" fill="#a07445"/>
+    <rect x="24" y="20" width="10" height="14" fill="#4f3a28"/>
+    <rect x="86" y="20" width="10" height="14" fill="#4f3a28"/>
+    <rect x="24" y="52" width="10" height="14" fill="#4f3a28"/>
+    <rect x="86" y="52" width="10" height="14" fill="#4f3a28"/>
+    <circle cx="60" cy="34" r="4" fill="#e7c76a"/>`,
+  conservatory: `
+    <path d="M10 62 L60 12 L110 62 Z" fill="#9fd0b5" stroke="#2f6b3a" stroke-width="2"/>
+    <rect x="18" y="40" width="18" height="22" fill="#2f6b3a"/>
+    <rect x="52" y="34" width="16" height="28" fill="#3f8a4c"/>
+    <rect x="84" y="42" width="18" height="20" fill="#2f6b3a"/>
+    <circle cx="27" cy="34" r="8" fill="#6bcf7a"/>
+    <circle cx="60" cy="26" r="7" fill="#4caf68"/>
+    <circle cx="93" cy="34" r="8" fill="#6bcf7a"/>`,
+  ballroom: `
+    <ellipse cx="60" cy="48" rx="42" ry="20" fill="#d9cfc0"/>
+    <ellipse cx="60" cy="48" rx="28" ry="12" fill="#efe8da"/>
+    <circle cx="60" cy="18" r="8" fill="#e7c76a"/>
+    <path d="M60 26 L52 40 L68 40 Z" fill="#d4b45a"/>
+    <rect x="16" y="16" width="8" height="28" fill="#8b7355"/>
+    <rect x="96" y="16" width="8" height="28" fill="#8b7355"/>`,
+  kitchen: `
+    <rect x="12" y="18" width="40" height="44" fill="#b9c2cc"/>
+    <rect x="18" y="26" width="28" height="16" fill="#6a7684"/>
+    <circle cx="26" cy="34" r="3" fill="#202c4c"/>
+    <circle cx="38" cy="34" r="3" fill="#202c4c"/>
+    <rect x="60" y="22" width="48" height="14" fill="#d7c4a3"/>
+    <rect x="60" y="40" width="48" height="22" fill="#8d9aa8"/>
+    <rect x="68" y="46" width="12" height="10" fill="#e8eef4"/>
+    <rect x="86" y="46" width="12" height="10" fill="#e8eef4"/>`,
+};
+
+function roomArtSvg(roomId) {
+  const body = ROOM_ART[roomId];
+  if (!body) return "";
+  return `<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+}
 
 let myPlayerId = null;
 let gamePlayers = [];
@@ -302,14 +388,20 @@ function renderBoard() {
   boardGrid.replaceChildren();
   for (const cell of BOARD_CELLS) {
     const el = document.createElement("div");
-    if (cell.kind === "empty") {
-      el.className = "board-cell board-cell--empty";
+
+    if (cell.kind === "yard" || cell.kind === "empty") {
+      el.className = "board-cell board-cell--yard";
+      el.setAttribute("aria-hidden", "true");
       boardGrid.appendChild(el);
       continue;
     }
 
-    el.className = `board-cell board-cell--${cell.kind}`;
+    const axisClass = cell.kind === "hallway" && cell.axis
+      ? ` board-cell--${cell.axis}`
+      : "";
+    el.className = `board-cell board-cell--${cell.kind}${axisClass}`;
     el.dataset.locationId = cell.locationId;
+    if (cell.room) el.dataset.room = cell.room;
 
     const secretCorner = SECRET_PASSAGE_CORNER[cell.locationId];
     if (secretCorner) {
@@ -320,9 +412,16 @@ function renderBoard() {
       el.appendChild(badge);
     }
 
+    if (cell.kind === "room" && cell.room) {
+      const art = document.createElement("div");
+      art.className = "room-art";
+      art.innerHTML = roomArtSvg(cell.room);
+      el.appendChild(art);
+    }
+
     const title = document.createElement("div");
     title.className = "board-cell-title";
-    title.textContent = cell.kind === "room" ? cell.title : "·";
+    title.textContent = cell.kind === "room" ? cell.title : "";
     el.appendChild(title);
 
     const tokens = document.createElement("div");
@@ -347,6 +446,33 @@ function renderBoard() {
 
     boardGrid.appendChild(el);
   }
+}
+
+/** Graphics preview: show the board with starting tokens without a live game. */
+function showBoardPreview() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("previewBoard") !== "1") return;
+
+  homeView.hidden = true;
+  nameField.hidden = true;
+  boards.hidden = true;
+  lobbyView.hidden = true;
+  gameView.hidden = false;
+  $("game-view-id").textContent = "preview";
+  turnStatus.textContent = "Board graphics preview";
+  characterPositions = [
+    { characterId: "miss_scarlet", locationId: "hallway:hall:lounge" },
+    { characterId: "colonel_mustard", locationId: "hallway:dining_room:lounge" },
+    { characterId: "mrs_white", locationId: "hallway:ballroom:kitchen" },
+    { characterId: "mr_green", locationId: "hallway:ballroom:conservatory" },
+    { characterId: "mrs_peacock", locationId: "hallway:conservatory:library" },
+    { characterId: "professor_plum", locationId: "hallway:library:study" },
+  ];
+  legalMoves = [
+    { moveType: "adjacent", destinationId: "room:hall" },
+    { moveType: "adjacent", destinationId: "room:lounge" },
+  ];
+  renderBoard();
 }
 
 function appendActionLog(message) {
@@ -796,3 +922,4 @@ socket.on(PRIVATE.MESSAGE, ({ message }) => {
 
 buildChecklist();
 renderBoard();
+showBoardPreview();

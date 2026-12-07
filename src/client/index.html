@@ -14,16 +14,21 @@
       --classic-blue: #0F4C81;
       --dark-blue: #202C4C;
       --team-orange: #e07a2f;
-      --room-fill: #c5d9eb;
-      --hallway-fill: #8a93a8;
+      --room-fill: #d7e6f2;
+      --hallway-fill: #5c6b82;
+      --yard-fill: #c4b49a;
+      --board-wood: #8b7355;
+      --board-ink: #1c2438;
     }
 
     body {
-      font-family: Arial, sans-serif;
+      font-family: "Segoe UI", Candara, Calibri, sans-serif;
       text-align: center;
       margin: 24px;
-      background: #fff;
+      background:
+        radial-gradient(ellipse at top, #eef4f9 0%, #f7f3ea 55%, #ebe4d6 100%);
       color: var(--dark-blue);
+      min-height: 100vh;
     }
 
     .logo {
@@ -190,7 +195,7 @@
       padding: 6px;
     }
     #game-view {
-      max-width: 720px;
+      max-width: 980px;
       margin: 20px auto 0;
     }
 
@@ -206,64 +211,146 @@
       max-width: none;
     }
 
+    .board-shell {
+      margin: 12px auto 16px;
+      padding: 14px;
+      max-width: 900px;
+      background:
+        linear-gradient(145deg, #6e563d 0%, #8b7355 40%, #5f4a34 100%);
+      border: 4px solid #3d2f22;
+      box-shadow:
+        inset 0 0 0 2px rgba(255, 236, 200, 0.25),
+        0 12px 28px rgba(32, 44, 76, 0.28);
+    }
+
     .board-grid {
       display: grid;
-      grid-template-columns: 1fr 36px 1fr 36px 1fr;
-      grid-template-rows: 88px 28px 88px 28px 88px;
-      gap: 4px;
-      margin: 12px auto 16px;
-      max-width: 520px;
+      grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr) 56px minmax(0, 1fr);
+      grid-template-rows: 150px 48px 150px 48px 150px;
+      gap: 0;
+      margin: 0 auto;
+      width: 100%;
+      background: var(--board-wood);
+      border: 2px solid #2a2118;
     }
 
     .board-cell {
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      border: 1px solid var(--classic-blue);
+      justify-content: flex-end;
+      border: 1px solid rgba(32, 44, 76, 0.35);
       background: #f4f8fb;
-      font-size: 0.72rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      color: var(--dark-blue);
+      color: var(--board-ink);
       position: relative;
-      padding: 2px;
+      padding: 4px;
+      overflow: hidden;
+      min-height: 0;
     }
 
     .board-cell--room {
-      background: var(--room-fill);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 42%),
+        var(--room-tone, var(--room-fill));
       border-color: var(--classic-blue);
       border-width: 2px;
+      justify-content: space-between;
     }
 
     .board-cell--hallway {
-      background: var(--hallway-fill);
-      border-color: var(--dark-blue);
-      color: #fff;
-      font-size: 0.65rem;
+      background:
+        repeating-linear-gradient(
+          var(--hall-angle, 90deg),
+          #6a788f 0 8px,
+          #5c6b82 8px 16px
+        );
+      border-color: #3a465a;
+      color: #f4f7fb;
+      font-size: 0.62rem;
       font-weight: 600;
+      justify-content: center;
     }
 
-    .board-cell--empty {
-      border: none;
-      background: transparent;
+    .board-cell--hallway.board-cell--h {
+      --hall-angle: 90deg;
+    }
+
+    .board-cell--hallway.board-cell--v {
+      --hall-angle: 0deg;
+    }
+
+    .board-cell--yard {
+      border-color: rgba(90, 70, 45, 0.35);
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #cbb892 0 14px,
+          #c0ad84 14px 28px
+        );
+      pointer-events: none;
+    }
+
+    .board-cell--yard::after {
+      content: "";
+      position: absolute;
+      inset: 18%;
+      border: 1px dashed rgba(90, 70, 45, 0.35);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
     }
 
     .board-cell--legal {
-      outline: 2px solid var(--team-orange);
-      outline-offset: -2px;
+      outline: 3px solid var(--team-orange);
+      outline-offset: -3px;
       cursor: pointer;
-      background: #ffe0c2;
-      border-color: var(--team-orange);
+      box-shadow: inset 0 0 0 999px rgba(224, 122, 47, 0.18);
     }
 
     .board-cell--legal:hover {
-      background: #ffd0a3;
+      box-shadow: inset 0 0 0 999px rgba(224, 122, 47, 0.28);
     }
 
     .board-cell-title {
-      line-height: 1.1;
+      line-height: 1.15;
       text-align: center;
+      z-index: 2;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(15, 76, 129, 0.25);
+      border-radius: 3px;
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
     }
+
+    .board-cell--hallway .board-cell-title {
+      display: none;
+    }
+
+    .room-art {
+      position: absolute;
+      inset: 8px 8px 28px;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.95;
+    }
+
+    .room-art svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .board-cell[data-room="study"] { --room-tone: #d9e4ef; }
+    .board-cell[data-room="hall"] { --room-tone: #e8e2d6; }
+    .board-cell[data-room="lounge"] { --room-tone: #e7d7df; }
+    .board-cell[data-room="library"] { --room-tone: #d8e8dc; }
+    .board-cell[data-room="billiard_room"] { --room-tone: #d5e3d2; }
+    .board-cell[data-room="dining_room"] { --room-tone: #efe0d0; }
+    .board-cell[data-room="conservatory"] { --room-tone: #d5ebdf; }
+    .board-cell[data-room="ballroom"] { --room-tone: #e8e2d4; }
+    .board-cell[data-room="kitchen"] { --room-tone: #f0e4d4; }
 
     .secret-badge {
       position: absolute;
@@ -285,49 +372,69 @@
       -webkit-font-smoothing: none;
       text-rendering: geometricPrecision;
       pointer-events: none;
-      z-index: 1;
+      z-index: 3;
     }
 
     .secret-badge--top-left {
-      top: 2px;
-      left: 2px;
+      top: 4px;
+      left: 4px;
     }
 
     .secret-badge--top-right {
-      top: 2px;
-      right: 2px;
+      top: 4px;
+      right: 4px;
     }
 
     .secret-badge--bottom-left {
-      bottom: 2px;
-      left: 2px;
+      bottom: 4px;
+      left: 4px;
     }
 
     .secret-badge--bottom-right {
-      bottom: 2px;
-      right: 2px;
+      bottom: 4px;
+      right: 4px;
     }
 
     .board-tokens {
       display: flex;
       flex-wrap: wrap;
-      gap: 2px;
+      gap: 3px;
       justify-content: center;
-      margin-top: 4px;
+      margin-top: 2px;
+      z-index: 2;
+      position: relative;
     }
 
     .token {
-      width: 18px;
-      height: 18px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      border: 1px solid #202c4c;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
       color: #fff;
-      font-size: 0.55rem;
+      font-size: 0.58rem;
       font-weight: 800;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       line-height: 1;
+    }
+
+    @media (max-width: 720px) {
+      .board-grid {
+        grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr) 40px minmax(0, 1fr);
+        grid-template-rows: 112px 36px 112px 36px 112px;
+      }
+
+      .board-cell-title {
+        font-size: 0.62rem;
+      }
+
+      .token {
+        width: 18px;
+        height: 18px;
+        font-size: 0.5rem;
+      }
     }
 
     .panel-dialog {
@@ -555,7 +662,9 @@
       <button type="button" id="open-action-log" class="btn">Action log</button>
       <button type="button" id="open-checklist" class="btn">Checklist</button>
     </div>
-    <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
+    <div class="board-shell">
+      <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
+    </div>
     <p class="muted" id="board-hint">Highlighted outline = legal move — click to move.</p>
     <div id="turn-actions" hidden>
       <h3>Your move</h3>
