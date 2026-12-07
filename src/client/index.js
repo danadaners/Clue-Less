@@ -82,8 +82,8 @@ const TOKEN_STYLE = {
 };
 
 /**
- * Contiguous 5×5 manor board: rooms, hallways, and courtyard fills
- * (no empty gaps between corridors).
+ * Contiguous 5×5 manor board. Yard cells are non-walkable green marble
+ * fillers so hallways never leave empty gaps (classic Clue look).
  */
 const BOARD_CELLS = [
   { kind: "room", locationId: "room:study", title: "Study", room: "study" },
@@ -117,7 +117,7 @@ const BOARD_CELLS = [
   { kind: "room", locationId: "room:kitchen", title: "Kitchen", room: "kitchen" },
 ];
 
-/** Outer-corner badge for rooms with a secret passage. */
+/** Outer-corner secret-passage marks (Design: Study↔Kitchen, Lounge↔Conservatory). */
 const SECRET_PASSAGE_CORNER = {
   "room:study": "top-left",
   "room:lounge": "top-right",
@@ -125,87 +125,175 @@ const SECRET_PASSAGE_CORNER = {
   "room:kitchen": "bottom-right",
 };
 
-/** Simple SVG furniture sketches for each room (viewBox 120×80). */
+/** Classic-style START plaques on hallway start squares (FR-22 / START_POSITIONS). */
+const START_LABELS = {
+  "hallway:hall:lounge": "Start Miss Scarlet",
+  "hallway:dining_room:lounge": "Start Col. Mustard",
+  "hallway:ballroom:kitchen": "Start Mrs. White",
+  "hallway:ballroom:conservatory": "Start Mr. Green",
+  "hallway:conservatory:library": "Start Mrs. Peacock",
+  "hallway:library:study": "Start Prof. Plum",
+};
+
+const SECRET_MARK_SVG = `
+  <svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <circle cx="20" cy="20" r="17" fill="#1a1208" stroke="#c9a227" stroke-width="2"/>
+    <path d="M20 8 C12 14 12 24 20 32 C28 24 28 14 20 8 Z" fill="none" stroke="#e7c76a" stroke-width="2"/>
+    <path d="M12 20 H28" stroke="#e7c76a" stroke-width="2"/>
+    <circle cx="20" cy="20" r="3" fill="#e7c76a"/>
+  </svg>`;
+
+/** Rich miniature room interiors (viewBox 160×120). */
 const ROOM_ART = {
   study: `
-    <rect x="8" y="10" width="28" height="58" fill="#6b4f2f"/>
-    <rect x="12" y="16" width="20" height="6" fill="#c9a66b"/>
-    <rect x="12" y="28" width="20" height="6" fill="#8f6a3d"/>
-    <rect x="12" y="40" width="20" height="6" fill="#c9a66b"/>
-    <rect x="50" y="42" width="44" height="18" fill="#4a3728"/>
-    <rect x="56" y="34" width="14" height="10" fill="#2f4a66"/>
-    <circle cx="98" cy="22" r="8" fill="#d7b56d"/>
-    <rect x="96" y="30" width="4" height="18" fill="#7a6240"/>`,
+    <defs>
+      <pattern id="studyWood" width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="#5a4030"/>
+        <path d="M0 6 H12" stroke="#4a3426" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect width="160" height="120" fill="url(#studyWood)"/>
+    <rect x="18" y="28" width="124" height="72" fill="#7a1f24" stroke="#3a1012" stroke-width="2"/>
+    <rect x="26" y="36" width="108" height="56" fill="#9b2b32"/>
+    <rect x="6" y="10" width="28" height="100" fill="#3d2a1c"/>
+    <rect x="10" y="16" width="20" height="8" fill="#c9a66b"/>
+    <rect x="10" y="30" width="20" height="8" fill="#8f6a3d"/>
+    <rect x="10" y="44" width="20" height="8" fill="#d7b56d"/>
+    <rect x="10" y="58" width="20" height="8" fill="#8f6a3d"/>
+    <rect x="10" y="72" width="20" height="8" fill="#c9a66b"/>
+    <rect x="48" y="54" width="70" height="28" fill="#2c2118" stroke="#c9a227" stroke-width="1.5"/>
+    <rect x="54" y="48" width="40" height="10" fill="#2f6b3a"/>
+    <rect x="100" y="42" width="14" height="12" fill="#d7c4a3"/>
+    <circle cx="138" cy="30" r="7" fill="#e7c76a"/>
+    <rect x="136" y="36" width="4" height="28" fill="#6a563c"/>`,
   hall: `
-    <rect x="40" y="8" width="40" height="64" fill="#b9a789"/>
-    <path d="M44 66 H76 L70 50 H50 Z" fill="#8d7655"/>
-    <path d="M48 50 H72 L68 36 H52 Z" fill="#a08a66"/>
-    <path d="M52 36 H68 L64 22 H56 Z" fill="#b59b72"/>
-    <rect x="18" y="20" width="14" height="40" fill="#6e563d"/>
-    <rect x="88" y="20" width="14" height="40" fill="#6e563d"/>`,
+    <rect width="160" height="120" fill="#d9c9a8"/>
+    <rect x="16" y="18" width="128" height="84" fill="#8b1e24" stroke="#c9a227" stroke-width="3"/>
+    <rect x="28" y="30" width="104" height="60" fill="#b3262e"/>
+    <path d="M36 40 Q80 55 124 40" fill="none" stroke="#e7c76a" stroke-width="3"/>
+    <path d="M40 70 Q80 55 120 70" fill="none" stroke="#e7c76a" stroke-width="3"/>
+    <rect x="62" y="48" width="36" height="18" fill="#c9a227" stroke="#6b5328" stroke-width="1.5"/>
+    <rect x="70" y="42" width="20" height="8" fill="#e7c76a"/>`,
   lounge: `
-    <rect x="18" y="38" width="70" height="24" rx="6" fill="#8b3a4a"/>
-    <rect x="18" y="30" width="14" height="18" rx="4" fill="#8b3a4a"/>
-    <rect x="74" y="30" width="14" height="18" rx="4" fill="#8b3a4a"/>
-    <rect x="28" y="18" width="22" height="12" fill="#d7c4a3"/>
-    <circle cx="98" cy="24" r="7" fill="#e7c76a"/>
-    <rect x="96" y="30" width="4" height="20" fill="#6a563c"/>`,
+    <defs>
+      <pattern id="loungeParquet" width="16" height="16" patternUnits="userSpaceOnUse">
+        <rect width="16" height="16" fill="#8b6a3d"/>
+        <path d="M0 0 L16 16 M16 0 L0 16" stroke="#6e522e" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect width="160" height="120" fill="url(#loungeParquet)"/>
+    <rect x="24" y="26" width="112" height="70" fill="#234f34" stroke="#1a3424" stroke-width="2"/>
+    <rect x="32" y="34" width="96" height="54" fill="#2f6b3a"/>
+    <rect x="36" y="56" width="88" height="28" rx="8" fill="#c9a227" stroke="#6b5328" stroke-width="2"/>
+    <rect x="36" y="48" width="16" height="20" rx="5" fill="#c9a227"/>
+    <rect x="108" y="48" width="16" height="20" rx="5" fill="#c9a227"/>
+    <rect x="56" y="40" width="28" height="12" fill="#d7c4a3"/>
+    <circle cx="130" cy="28" r="6" fill="#e7c76a"/>
+    <rect x="128" y="33" width="4" height="20" fill="#5a4632"/>`,
   library: `
-    <rect x="10" y="8" width="100" height="64" fill="#5d4030"/>
-    <rect x="14" y="14" width="18" height="52" fill="#7a5230"/>
-    <rect x="36" y="14" width="18" height="52" fill="#6b4423"/>
-    <rect x="58" y="14" width="18" height="52" fill="#7a5230"/>
-    <rect x="80" y="14" width="26" height="52" fill="#6b4423"/>
-    <rect x="16" y="20" width="14" height="5" fill="#c9a66b"/>
-    <rect x="38" y="30" width="14" height="5" fill="#d7b56d"/>
-    <rect x="60" y="24" width="14" height="5" fill="#b9894d"/>
-    <rect x="84" y="36" width="18" height="5" fill="#c9a66b"/>`,
+    <rect width="160" height="120" fill="#6b4d32"/>
+    <rect x="8" y="8" width="144" height="28" fill="#3d2a1c"/>
+    <rect x="12" y="12" width="18" height="20" fill="#8f6a3d"/>
+    <rect x="34" y="12" width="18" height="20" fill="#c9a66b"/>
+    <rect x="56" y="12" width="18" height="20" fill="#8f6a3d"/>
+    <rect x="78" y="12" width="18" height="20" fill="#d7b56d"/>
+    <rect x="100" y="12" width="18" height="20" fill="#8f6a3d"/>
+    <rect x="122" y="12" width="26" height="20" fill="#c9a66b"/>
+    <circle cx="80" cy="78" r="34" fill="#7a1f24" stroke="#c9a227" stroke-width="3"/>
+    <circle cx="80" cy="78" r="22" fill="#9b2b32"/>
+    <rect x="62" y="68" width="36" height="18" fill="#2c2118" stroke="#c9a227" stroke-width="1"/>
+    <rect x="8" y="70" width="22" height="42" fill="#3d2a1c"/>
+    <rect x="130" y="70" width="22" height="42" fill="#3d2a1c"/>`,
   billiard_room: `
-    <rect x="18" y="28" width="84" height="34" rx="4" fill="#2f6b3a"/>
-    <rect x="22" y="32" width="76" height="26" fill="#3f8a4c"/>
-    <circle cx="40" cy="45" r="4" fill="#f2f2f2"/>
-    <circle cx="62" cy="42" r="4" fill="#c41e3a"/>
-    <circle cx="78" cy="48" r="4" fill="#202c4c"/>
-    <rect x="12" y="58" width="8" height="10" fill="#5a4632"/>
-    <rect x="100" y="58" width="8" height="10" fill="#5a4632"/>`,
+    <defs>
+      <pattern id="billiardWood" width="20" height="8" patternUnits="userSpaceOnUse">
+        <rect width="20" height="8" fill="#4a3424"/>
+        <path d="M0 4 H20" stroke="#3a281c" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect width="160" height="120" fill="url(#billiardWood)"/>
+    <rect x="22" y="34" width="116" height="54" rx="6" fill="#c9a227" stroke="#6b5328" stroke-width="2"/>
+    <rect x="28" y="40" width="104" height="42" rx="4" fill="#2f6b3a"/>
+    <circle cx="48" cy="58" r="5" fill="#f5f5f5"/>
+    <circle cx="78" cy="52" r="5" fill="#c41e3a"/>
+    <circle cx="104" cy="62" r="5" fill="#202c4c"/>
+    <circle cx="118" cy="50" r="5" fill="#c9a227"/>
+    <rect x="18" y="78" width="8" height="16" fill="#5a4632"/>
+    <rect x="134" y="78" width="8" height="16" fill="#5a4632"/>
+    <rect x="130" y="20" width="4" height="40" fill="#d7c4a3" transform="rotate(25 132 40)"/>
+    <rect x="136" y="22" width="4" height="38" fill="#c9a66b" transform="rotate(18 138 41)"/>`,
   dining_room: `
-    <ellipse cx="60" cy="42" rx="38" ry="20" fill="#7a5230"/>
-    <ellipse cx="60" cy="42" rx="30" ry="14" fill="#a07445"/>
-    <rect x="24" y="20" width="10" height="14" fill="#4f3a28"/>
-    <rect x="86" y="20" width="10" height="14" fill="#4f3a28"/>
-    <rect x="24" y="52" width="10" height="14" fill="#4f3a28"/>
-    <rect x="86" y="52" width="10" height="14" fill="#4f3a28"/>
-    <circle cx="60" cy="34" r="4" fill="#e7c76a"/>`,
+    <rect width="160" height="120" fill="#7a5733"/>
+    <rect x="20" y="24" width="120" height="78" fill="#3d2418" stroke="#1a100a" stroke-width="2"/>
+    <rect x="28" y="32" width="104" height="62" fill="#5a3424"/>
+    <ellipse cx="80" cy="64" rx="46" ry="24" fill="#2c2118" stroke="#c9a227" stroke-width="2"/>
+    <ellipse cx="80" cy="64" rx="34" ry="16" fill="#4a3728"/>
+    <rect x="30" y="40" width="12" height="14" fill="#5a4632"/>
+    <rect x="118" y="40" width="12" height="14" fill="#5a4632"/>
+    <rect x="30" y="74" width="12" height="14" fill="#5a4632"/>
+    <rect x="118" y="74" width="12" height="14" fill="#5a4632"/>
+    <rect x="70" y="36" width="12" height="14" fill="#5a4632"/>
+    <rect x="70" y="80" width="12" height="14" fill="#5a4632"/>
+    <circle cx="80" cy="58" r="4" fill="#e7c76a"/>
+    <rect x="78" y="48" width="4" height="10" fill="#c9a227"/>`,
   conservatory: `
-    <path d="M10 62 L60 12 L110 62 Z" fill="#9fd0b5" stroke="#2f6b3a" stroke-width="2"/>
-    <rect x="18" y="40" width="18" height="22" fill="#2f6b3a"/>
-    <rect x="52" y="34" width="16" height="28" fill="#3f8a4c"/>
-    <rect x="84" y="42" width="18" height="20" fill="#2f6b3a"/>
-    <circle cx="27" cy="34" r="8" fill="#6bcf7a"/>
-    <circle cx="60" cy="26" r="7" fill="#4caf68"/>
-    <circle cx="93" cy="34" r="8" fill="#6bcf7a"/>`,
+    <rect width="160" height="120" fill="#9aa59a"/>
+    <path d="M8 100 L80 16 L152 100 Z" fill="#b8c9b8" stroke="#4a6a4a" stroke-width="2"/>
+    <path d="M80 16 L80 100 M44 58 L116 58" stroke="#6a8a6a" stroke-width="1.5"/>
+    <circle cx="80" cy="72" r="28" fill="#c9a227" stroke="#6b5328" stroke-width="3"/>
+    <circle cx="80" cy="72" r="18" fill="#2f6b3a"/>
+    <circle cx="80" cy="72" r="10" fill="#4caf68"/>
+    <circle cx="74" cy="66" r="4" fill="#6bcf7a"/>
+    <circle cx="88" cy="70" r="5" fill="#3f8a4c"/>
+    <rect x="20" y="86" width="16" height="22" fill="#2f6b3a"/>
+    <rect x="124" y="86" width="16" height="22" fill="#2f6b3a"/>
+    <circle cx="28" cy="80" r="10" fill="#4caf68"/>
+    <circle cx="132" cy="80" r="10" fill="#4caf68"/>`,
   ballroom: `
-    <ellipse cx="60" cy="48" rx="42" ry="20" fill="#d9cfc0"/>
-    <ellipse cx="60" cy="48" rx="28" ry="12" fill="#efe8da"/>
-    <circle cx="60" cy="18" r="8" fill="#e7c76a"/>
-    <path d="M60 26 L52 40 L68 40 Z" fill="#d4b45a"/>
-    <rect x="16" y="16" width="8" height="28" fill="#8b7355"/>
-    <rect x="96" y="16" width="8" height="28" fill="#8b7355"/>`,
+    <defs>
+      <pattern id="ballDiamond" width="20" height="20" patternUnits="userSpaceOnUse">
+        <rect width="20" height="20" fill="#e8d9b8"/>
+        <path d="M10 0 L20 10 L10 20 L0 10 Z" fill="#d7c4a0"/>
+      </pattern>
+    </defs>
+    <rect width="160" height="120" fill="url(#ballDiamond)"/>
+    <ellipse cx="80" cy="78" rx="48" ry="22" fill="#efe4cc" stroke="#c9a227" stroke-width="2"/>
+    <g transform="translate(48 28) rotate(-18)">
+      <rect x="0" y="24" width="70" height="18" rx="4" fill="#e7c76a" stroke="#6b5328" stroke-width="1.5"/>
+      <path d="M8 24 C8 8 28 4 36 24" fill="none" stroke="#e7c76a" stroke-width="6"/>
+      <circle cx="8" cy="24" r="5" fill="#d4b45a"/>
+      <rect x="52" y="16" width="18" height="10" fill="#c9a227"/>
+      <circle cx="70" cy="20" r="4" fill="#e7c76a"/>
+    </g>
+    <rect x="18" y="20" width="10" height="40" fill="#8b7355"/>
+    <rect x="132" y="20" width="10" height="40" fill="#8b7355"/>`,
   kitchen: `
-    <rect x="12" y="18" width="40" height="44" fill="#b9c2cc"/>
-    <rect x="18" y="26" width="28" height="16" fill="#6a7684"/>
-    <circle cx="26" cy="34" r="3" fill="#202c4c"/>
-    <circle cx="38" cy="34" r="3" fill="#202c4c"/>
-    <rect x="60" y="22" width="48" height="14" fill="#d7c4a3"/>
-    <rect x="60" y="40" width="48" height="22" fill="#8d9aa8"/>
-    <rect x="68" y="46" width="12" height="10" fill="#e8eef4"/>
-    <rect x="86" y="46" width="12" height="10" fill="#e8eef4"/>`,
+    <defs>
+      <pattern id="kitchenBrick" width="14" height="8" patternUnits="userSpaceOnUse">
+        <rect width="14" height="8" fill="#b85a45"/>
+        <path d="M0 8 H14 M7 0 V8" stroke="#9a4636" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect width="160" height="120" fill="url(#kitchenBrick)"/>
+    <rect x="10" y="12" width="140" height="28" fill="#e8e0d4" stroke="#9a9080" stroke-width="1"/>
+    <rect x="16" y="18" width="22" height="16" fill="#c9c2b6"/>
+    <rect x="44" y="18" width="22" height="16" fill="#c9c2b6"/>
+    <rect x="72" y="18" width="22" height="16" fill="#b0c4d8"/>
+    <rect x="100" y="18" width="22" height="16" fill="#c9c2b6"/>
+    <rect x="128" y="18" width="16" height="16" fill="#c9c2b6"/>
+    <rect x="36" y="52" width="88" height="44" fill="#efe6d6" stroke="#8a8070" stroke-width="2"/>
+    <rect x="44" y="60" width="72" height="28" fill="#d7c4a3"/>
+    <circle cx="60" cy="74" r="3" fill="#6a7684"/>
+    <circle cx="80" cy="74" r="3" fill="#6a7684"/>
+    <circle cx="100" cy="74" r="3" fill="#6a7684"/>
+    <rect x="12" y="70" width="18" height="34" fill="#8d9aa8"/>
+    <rect x="130" y="70" width="18" height="34" fill="#8d9aa8"/>`,
 };
 
 function roomArtSvg(roomId) {
   const body = ROOM_ART[roomId];
   if (!body) return "";
-  return `<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+  return `<svg viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 }
 
 let myPlayerId = null;
@@ -390,39 +478,48 @@ function renderBoard() {
     const el = document.createElement("div");
 
     if (cell.kind === "yard" || cell.kind === "empty") {
-      el.className = "board-cell board-cell--yard";
+      el.className = "board-cell board-cell--marble board-cell--yard";
       el.setAttribute("aria-hidden", "true");
       boardGrid.appendChild(el);
       continue;
     }
 
-    const axisClass = cell.kind === "hallway" && cell.axis
-      ? ` board-cell--${cell.axis}`
-      : "";
-    el.className = `board-cell board-cell--${cell.kind}${axisClass}`;
-    el.dataset.locationId = cell.locationId;
-    if (cell.room) el.dataset.room = cell.room;
+    if (cell.kind === "hallway") {
+      el.className = "board-cell board-cell--marble board-cell--hallway";
+      el.dataset.locationId = cell.locationId;
+      const startText = START_LABELS[cell.locationId];
+      if (startText) {
+        const start = document.createElement("div");
+        start.className = "start-label";
+        start.textContent = startText;
+        el.appendChild(start);
+      }
+    } else {
+      el.className = "board-cell board-cell--room";
+      el.dataset.locationId = cell.locationId;
+      if (cell.room) el.dataset.room = cell.room;
 
-    const secretCorner = SECRET_PASSAGE_CORNER[cell.locationId];
-    if (secretCorner) {
-      const badge = document.createElement("span");
-      badge.className = `secret-badge secret-badge--${secretCorner}`;
-      badge.textContent = "secret";
-      badge.title = "Secret passage";
-      el.appendChild(badge);
+      const secretCorner = SECRET_PASSAGE_CORNER[cell.locationId];
+      if (secretCorner) {
+        const mark = document.createElement("div");
+        mark.className = `secret-mark secret-mark--${secretCorner}`;
+        mark.title = "Secret passage";
+        mark.innerHTML = SECRET_MARK_SVG;
+        el.appendChild(mark);
+      }
+
+      if (cell.room) {
+        const art = document.createElement("div");
+        art.className = "room-art";
+        art.innerHTML = roomArtSvg(cell.room);
+        el.appendChild(art);
+      }
+
+      const plaque = document.createElement("div");
+      plaque.className = "room-plaque";
+      plaque.textContent = cell.title;
+      el.appendChild(plaque);
     }
-
-    if (cell.kind === "room" && cell.room) {
-      const art = document.createElement("div");
-      art.className = "room-art";
-      art.innerHTML = roomArtSvg(cell.room);
-      el.appendChild(art);
-    }
-
-    const title = document.createElement("div");
-    title.className = "board-cell-title";
-    title.textContent = cell.kind === "room" ? cell.title : "";
-    el.appendChild(title);
 
     const tokens = document.createElement("div");
     tokens.className = "board-tokens";
