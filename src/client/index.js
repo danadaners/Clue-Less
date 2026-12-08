@@ -143,151 +143,253 @@ const SECRET_MARK_SVG = `
     <circle cx="20" cy="20" r="3" fill="#e7c76a"/>
   </svg>`;
 
-/** Rich miniature room interiors (viewBox 160×120). */
+/** Dense miniature room interiors (viewBox 160×120) — classic Clue diorama style. */
 const ROOM_ART = {
   study: `
     <defs>
-      <pattern id="studyWood" width="12" height="12" patternUnits="userSpaceOnUse">
-        <rect width="12" height="12" fill="#5a4030"/>
-        <path d="M0 6 H12" stroke="#4a3426" stroke-width="1"/>
+      <pattern id="studyWood" width="10" height="10" patternUnits="userSpaceOnUse">
+        <rect width="10" height="10" fill="#5a4030"/>
+        <path d="M0 5 H10" stroke="#4a3426" stroke-width="1"/>
+        <path d="M0 0 H10" stroke="#6a5040" stroke-opacity="0.35" stroke-width="0.6"/>
       </pattern>
+      <filter id="studyShadow" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="1.5" dy="2" stdDeviation="1.2" flood-opacity="0.35"/>
+      </filter>
     </defs>
     <rect width="160" height="120" fill="url(#studyWood)"/>
-    <rect x="18" y="28" width="124" height="72" fill="#7a1f24" stroke="#3a1012" stroke-width="2"/>
-    <rect x="26" y="36" width="108" height="56" fill="#9b2b32"/>
-    <rect x="6" y="10" width="28" height="100" fill="#3d2a1c"/>
-    <rect x="10" y="16" width="20" height="8" fill="#c9a66b"/>
-    <rect x="10" y="30" width="20" height="8" fill="#8f6a3d"/>
-    <rect x="10" y="44" width="20" height="8" fill="#d7b56d"/>
-    <rect x="10" y="58" width="20" height="8" fill="#8f6a3d"/>
-    <rect x="10" y="72" width="20" height="8" fill="#c9a66b"/>
-    <rect x="48" y="54" width="70" height="28" fill="#2c2118" stroke="#c9a227" stroke-width="1.5"/>
-    <rect x="54" y="48" width="40" height="10" fill="#2f6b3a"/>
-    <rect x="100" y="42" width="14" height="12" fill="#d7c4a3"/>
-    <circle cx="138" cy="30" r="7" fill="#e7c76a"/>
-    <rect x="136" y="36" width="4" height="28" fill="#6a563c"/>`,
+    <rect x="0" y="0" width="160" height="14" fill="#3a281c"/>
+    <rect x="0" y="0" width="10" height="120" fill="#3a281c"/>
+    <rect x="150" y="0" width="10" height="120" fill="#3a281c"/>
+    <rect x="18" y="22" width="124" height="78" fill="#6e1a1f" stroke="#3a1012" stroke-width="2" filter="url(#studyShadow)"/>
+    <rect x="26" y="30" width="108" height="62" fill="#8f242c"/>
+    <path d="M34 38 H126 M34 50 H126 M34 62 H126 M34 74 H126" stroke="#c9a227" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="6" y="16" width="26" height="88" fill="#2c1d14" stroke="#1a100a" stroke-width="1"/>
+    <rect x="10" y="22" width="18" height="7" fill="#c9a66b"/><rect x="10" y="34" width="18" height="7" fill="#8f6a3d"/>
+    <rect x="10" y="46" width="18" height="7" fill="#d7b56d"/><rect x="10" y="58" width="18" height="7" fill="#8f6a3d"/>
+    <rect x="10" y="70" width="18" height="7" fill="#c9a66b"/><rect x="10" y="82" width="18" height="7" fill="#a67c45"/>
+    <g filter="url(#studyShadow)">
+      <rect x="52" y="58" width="72" height="30" fill="#241810" stroke="#c9a227" stroke-width="1.5"/>
+      <rect x="58" y="50" width="42" height="12" fill="#2f6b3a"/>
+      <rect x="104" y="44" width="16" height="14" fill="#e8d9b8"/>
+      <rect x="108" y="48" width="8" height="2" fill="#6b5328"/>
+    </g>
+    <circle cx="138" cy="28" r="8" fill="#e7c76a"/><rect x="136" y="35" width="4" height="32" fill="#6a563c"/>
+    <rect x="128" y="88" width="22" height="14" fill="#3d2a1c"/>`,
   hall: `
-    <rect width="160" height="120" fill="#d9c9a8"/>
-    <rect x="16" y="18" width="128" height="84" fill="#8b1e24" stroke="#c9a227" stroke-width="3"/>
-    <rect x="28" y="30" width="104" height="60" fill="#b3262e"/>
-    <path d="M36 40 Q80 55 124 40" fill="none" stroke="#e7c76a" stroke-width="3"/>
-    <path d="M40 70 Q80 55 120 70" fill="none" stroke="#e7c76a" stroke-width="3"/>
-    <rect x="62" y="48" width="36" height="18" fill="#c9a227" stroke="#6b5328" stroke-width="1.5"/>
-    <rect x="70" y="42" width="20" height="8" fill="#e7c76a"/>`,
+    <defs>
+      <pattern id="hallStone" width="16" height="16" patternUnits="userSpaceOnUse">
+        <rect width="16" height="16" fill="#d9c9a8"/>
+        <path d="M0 16 H16 M16 0 V16" stroke="#c4b392" stroke-width="1"/>
+      </pattern>
+      <filter id="hallShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.4" flood-opacity="0.4"/>
+      </filter>
+    </defs>
+    <rect width="160" height="120" fill="url(#hallStone)"/>
+    <rect x="0" y="0" width="160" height="12" fill="#b9a888"/>
+    <rect x="0" y="0" width="12" height="120" fill="#a89470"/>
+    <rect x="148" y="0" width="12" height="120" fill="#a89470"/>
+    <g filter="url(#hallShadow)">
+      <rect x="14" y="16" width="132" height="88" fill="#7a181e" stroke="#c9a227" stroke-width="3"/>
+      <rect x="24" y="26" width="112" height="68" fill="#a8222a"/>
+      <path d="M32 36 Q80 52 128 36" fill="none" stroke="#e7c76a" stroke-width="3.5"/>
+      <path d="M36 72 Q80 56 124 72" fill="none" stroke="#e7c76a" stroke-width="3.5"/>
+      <circle cx="80" cy="54" r="10" fill="#c9a227" stroke="#6b5328" stroke-width="1.5"/>
+      <rect x="64" y="48" width="32" height="16" fill="#d4b45a" stroke="#6b5328" stroke-width="1"/>
+      <rect x="72" y="42" width="16" height="8" fill="#e7c76a"/>
+    </g>
+    <rect x="18" y="20" width="10" height="24" fill="#8b7355"/>
+    <rect x="132" y="20" width="10" height="24" fill="#8b7355"/>`,
   lounge: `
     <defs>
-      <pattern id="loungeParquet" width="16" height="16" patternUnits="userSpaceOnUse">
-        <rect width="16" height="16" fill="#8b6a3d"/>
-        <path d="M0 0 L16 16 M16 0 L0 16" stroke="#6e522e" stroke-width="1"/>
+      <pattern id="loungeParquet" width="14" height="14" patternUnits="userSpaceOnUse">
+        <rect width="14" height="14" fill="#8b6a3d"/>
+        <path d="M0 0 L14 14 M14 0 L0 14" stroke="#6e522e" stroke-width="1"/>
       </pattern>
+      <filter id="loungeShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.2" flood-opacity="0.35"/>
+      </filter>
     </defs>
     <rect width="160" height="120" fill="url(#loungeParquet)"/>
-    <rect x="24" y="26" width="112" height="70" fill="#234f34" stroke="#1a3424" stroke-width="2"/>
-    <rect x="32" y="34" width="96" height="54" fill="#2f6b3a"/>
-    <rect x="36" y="56" width="88" height="28" rx="8" fill="#c9a227" stroke="#6b5328" stroke-width="2"/>
-    <rect x="36" y="48" width="16" height="20" rx="5" fill="#c9a227"/>
-    <rect x="108" y="48" width="16" height="20" rx="5" fill="#c9a227"/>
-    <rect x="56" y="40" width="28" height="12" fill="#d7c4a3"/>
-    <circle cx="130" cy="28" r="6" fill="#e7c76a"/>
-    <rect x="128" y="33" width="4" height="20" fill="#5a4632"/>`,
+    <rect x="0" y="0" width="160" height="12" fill="#6b522e"/>
+    <rect x="0" y="0" width="10" height="120" fill="#5a4426"/>
+    <rect x="150" y="0" width="10" height="120" fill="#5a4426"/>
+    <rect x="18" y="18" width="18" height="22" fill="#3d2a1c" stroke="#c9a227" stroke-width="1"/>
+    <rect x="124" y="18" width="18" height="22" fill="#3d2a1c" stroke="#c9a227" stroke-width="1"/>
+    <g filter="url(#loungeShadow)">
+      <rect x="22" y="28" width="116" height="72" fill="#1e4530" stroke="#142e20" stroke-width="2"/>
+      <rect x="30" y="36" width="100" height="56" fill="#2f6b3a"/>
+      <path d="M38 44 H122 M38 56 H122 M38 68 H122" stroke="#c9a227" stroke-opacity="0.35" stroke-width="1"/>
+      <rect x="34" y="58" width="92" height="30" rx="9" fill="#c9a227" stroke="#6b5328" stroke-width="2"/>
+      <rect x="34" y="50" width="18" height="22" rx="6" fill="#d4b45a"/>
+      <rect x="108" y="50" width="18" height="22" rx="6" fill="#d4b45a"/>
+      <rect x="58" y="42" width="30" height="12" fill="#e8d9b8"/>
+    </g>
+    <circle cx="132" cy="26" r="7" fill="#e7c76a"/><rect x="130" y="32" width="4" height="22" fill="#5a4632"/>
+    <rect x="20" y="88" width="20" height="12" fill="#4a3728"/>`,
   library: `
-    <rect width="160" height="120" fill="#6b4d32"/>
-    <rect x="8" y="8" width="144" height="28" fill="#3d2a1c"/>
-    <rect x="12" y="12" width="18" height="20" fill="#8f6a3d"/>
-    <rect x="34" y="12" width="18" height="20" fill="#c9a66b"/>
-    <rect x="56" y="12" width="18" height="20" fill="#8f6a3d"/>
-    <rect x="78" y="12" width="18" height="20" fill="#d7b56d"/>
-    <rect x="100" y="12" width="18" height="20" fill="#8f6a3d"/>
-    <rect x="122" y="12" width="26" height="20" fill="#c9a66b"/>
-    <circle cx="80" cy="78" r="34" fill="#7a1f24" stroke="#c9a227" stroke-width="3"/>
-    <circle cx="80" cy="78" r="22" fill="#9b2b32"/>
-    <rect x="62" y="68" width="36" height="18" fill="#2c2118" stroke="#c9a227" stroke-width="1"/>
-    <rect x="8" y="70" width="22" height="42" fill="#3d2a1c"/>
-    <rect x="130" y="70" width="22" height="42" fill="#3d2a1c"/>`,
+    <defs>
+      <pattern id="libWood" width="12" height="8" patternUnits="userSpaceOnUse">
+        <rect width="12" height="8" fill="#6b4d32"/>
+        <path d="M0 4 H12" stroke="#5a3f28" stroke-width="1"/>
+      </pattern>
+      <filter id="libShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.2" flood-opacity="0.4"/>
+      </filter>
+    </defs>
+    <rect width="160" height="120" fill="url(#libWood)"/>
+    <rect x="0" y="0" width="160" height="10" fill="#3d2a1c"/>
+    <rect x="4" y="8" width="152" height="32" fill="#2c1d14" stroke="#1a100a" stroke-width="1"/>
+    <rect x="8" y="12" width="16" height="24" fill="#8f6a3d"/><rect x="28" y="12" width="16" height="24" fill="#c9a66b"/>
+    <rect x="48" y="12" width="16" height="24" fill="#8f6a3d"/><rect x="68" y="12" width="16" height="24" fill="#d7b56d"/>
+    <rect x="88" y="12" width="16" height="24" fill="#8f6a3d"/><rect x="108" y="12" width="16" height="24" fill="#a67c45"/>
+    <rect x="128" y="12" width="24" height="24" fill="#c9a66b"/>
+    <g filter="url(#libShadow)">
+      <circle cx="80" cy="78" r="36" fill="#6e1a1f" stroke="#c9a227" stroke-width="3"/>
+      <circle cx="80" cy="78" r="24" fill="#9b2b32"/>
+      <path d="M56 78 Q80 62 104 78 Q80 94 56 78" fill="#c9a227" fill-opacity="0.35"/>
+      <rect x="62" y="70" width="36" height="18" fill="#241810" stroke="#c9a227" stroke-width="1"/>
+    </g>
+    <rect x="6" y="68" width="24" height="44" fill="#2c1d14"/>
+    <rect x="10" y="74" width="16" height="6" fill="#c9a66b"/><rect x="10" y="86" width="16" height="6" fill="#8f6a3d"/>
+    <rect x="130" y="68" width="24" height="44" fill="#2c1d14"/>
+    <rect x="134" y="74" width="16" height="6" fill="#d7b56d"/><rect x="134" y="86" width="16" height="6" fill="#8f6a3d"/>`,
   billiard_room: `
     <defs>
-      <pattern id="billiardWood" width="20" height="8" patternUnits="userSpaceOnUse">
-        <rect width="20" height="8" fill="#4a3424"/>
-        <path d="M0 4 H20" stroke="#3a281c" stroke-width="1"/>
+      <pattern id="billiardWood" width="18" height="7" patternUnits="userSpaceOnUse">
+        <rect width="18" height="7" fill="#4a3424"/>
+        <path d="M0 3.5 H18" stroke="#3a281c" stroke-width="1"/>
       </pattern>
+      <filter id="bilShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1.5" dy="2" stdDeviation="1.3" flood-opacity="0.4"/>
+      </filter>
     </defs>
     <rect width="160" height="120" fill="url(#billiardWood)"/>
-    <rect x="22" y="34" width="116" height="54" rx="6" fill="#c9a227" stroke="#6b5328" stroke-width="2"/>
-    <rect x="28" y="40" width="104" height="42" rx="4" fill="#2f6b3a"/>
-    <circle cx="48" cy="58" r="5" fill="#f5f5f5"/>
-    <circle cx="78" cy="52" r="5" fill="#c41e3a"/>
-    <circle cx="104" cy="62" r="5" fill="#202c4c"/>
-    <circle cx="118" cy="50" r="5" fill="#c9a227"/>
-    <rect x="18" y="78" width="8" height="16" fill="#5a4632"/>
-    <rect x="134" y="78" width="8" height="16" fill="#5a4632"/>
-    <rect x="130" y="20" width="4" height="40" fill="#d7c4a3" transform="rotate(25 132 40)"/>
-    <rect x="136" y="22" width="4" height="38" fill="#c9a66b" transform="rotate(18 138 41)"/>`,
+    <rect x="0" y="0" width="160" height="12" fill="#3a281c"/>
+    <rect x="0" y="0" width="10" height="120" fill="#322218"/>
+    <rect x="150" y="0" width="10" height="120" fill="#322218"/>
+    <rect x="14" y="16" width="20" height="16" fill="#2c1d14" stroke="#c9a227" stroke-width="1"/>
+    <rect x="126" y="16" width="20" height="16" fill="#2c1d14" stroke="#c9a227" stroke-width="1"/>
+    <g filter="url(#bilShadow)">
+      <rect x="20" y="36" width="120" height="56" rx="7" fill="#b8922e" stroke="#6b5328" stroke-width="2"/>
+      <rect x="26" y="42" width="108" height="44" rx="5" fill="#2f6b3a"/>
+      <rect x="30" y="46" width="100" height="36" rx="3" fill="#3f8a4c" fill-opacity="0.35"/>
+      <circle cx="46" cy="60" r="5" fill="#f5f5f5"/><circle cx="76" cy="54" r="5" fill="#c41e3a"/>
+      <circle cx="102" cy="64" r="5" fill="#202c4c"/><circle cx="118" cy="52" r="5" fill="#c9a227"/>
+    </g>
+    <rect x="16" y="82" width="9" height="18" fill="#5a4632"/><rect x="135" y="82" width="9" height="18" fill="#5a4632"/>
+    <rect x="128" y="18" width="4" height="42" fill="#e8d9b8" transform="rotate(22 130 39)"/>
+    <rect x="136" y="20" width="4" height="40" fill="#c9a66b" transform="rotate(14 138 40)"/>
+    <rect x="18" y="100" width="28" height="8" fill="#3a281c"/>`,
   dining_room: `
-    <rect width="160" height="120" fill="#7a5733"/>
-    <rect x="20" y="24" width="120" height="78" fill="#3d2418" stroke="#1a100a" stroke-width="2"/>
-    <rect x="28" y="32" width="104" height="62" fill="#5a3424"/>
-    <ellipse cx="80" cy="64" rx="46" ry="24" fill="#2c2118" stroke="#c9a227" stroke-width="2"/>
-    <ellipse cx="80" cy="64" rx="34" ry="16" fill="#4a3728"/>
-    <rect x="30" y="40" width="12" height="14" fill="#5a4632"/>
-    <rect x="118" y="40" width="12" height="14" fill="#5a4632"/>
-    <rect x="30" y="74" width="12" height="14" fill="#5a4632"/>
-    <rect x="118" y="74" width="12" height="14" fill="#5a4632"/>
-    <rect x="70" y="36" width="12" height="14" fill="#5a4632"/>
-    <rect x="70" y="80" width="12" height="14" fill="#5a4632"/>
-    <circle cx="80" cy="58" r="4" fill="#e7c76a"/>
-    <rect x="78" y="48" width="4" height="10" fill="#c9a227"/>`,
+    <defs>
+      <pattern id="dinWood" width="20" height="8" patternUnits="userSpaceOnUse">
+        <rect width="20" height="8" fill="#7a5733"/>
+        <path d="M0 4 H20" stroke="#654828" stroke-width="1"/>
+      </pattern>
+      <filter id="dinShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.3" flood-opacity="0.4"/>
+      </filter>
+    </defs>
+    <rect width="160" height="120" fill="url(#dinWood)"/>
+    <rect x="0" y="0" width="160" height="12" fill="#5a3f24"/>
+    <rect x="0" y="0" width="10" height="120" fill="#4a3420"/>
+    <rect x="150" y="0" width="10" height="120" fill="#4a3420"/>
+    <g filter="url(#dinShadow)">
+      <rect x="18" y="20" width="124" height="82" fill="#3a2218" stroke="#1a100a" stroke-width="2"/>
+      <rect x="26" y="28" width="108" height="66" fill="#5a3424"/>
+      <path d="M34 36 H126 M34 48 H126" stroke="#c9a227" stroke-opacity="0.25" stroke-width="1"/>
+      <ellipse cx="80" cy="66" rx="48" ry="26" fill="#241810" stroke="#c9a227" stroke-width="2.5"/>
+      <ellipse cx="80" cy="66" rx="36" ry="18" fill="#4a3728"/>
+      <circle cx="80" cy="60" r="5" fill="#e7c76a"/><rect x="78" y="48" width="4" height="12" fill="#c9a227"/>
+    </g>
+    <rect x="28" y="38" width="13" height="15" fill="#5a4632"/><rect x="119" y="38" width="13" height="15" fill="#5a4632"/>
+    <rect x="28" y="78" width="13" height="15" fill="#5a4632"/><rect x="119" y="78" width="13" height="15" fill="#5a4632"/>
+    <rect x="68" y="34" width="13" height="15" fill="#5a4632"/><rect x="79" y="84" width="13" height="15" fill="#5a4632"/>
+    <rect x="14" y="18" width="14" height="18" fill="#2c1d14" stroke="#c9a227" stroke-width="1"/>`,
   conservatory: `
-    <rect width="160" height="120" fill="#9aa59a"/>
-    <path d="M8 100 L80 16 L152 100 Z" fill="#b8c9b8" stroke="#4a6a4a" stroke-width="2"/>
-    <path d="M80 16 L80 100 M44 58 L116 58" stroke="#6a8a6a" stroke-width="1.5"/>
-    <circle cx="80" cy="72" r="28" fill="#c9a227" stroke="#6b5328" stroke-width="3"/>
-    <circle cx="80" cy="72" r="18" fill="#2f6b3a"/>
-    <circle cx="80" cy="72" r="10" fill="#4caf68"/>
-    <circle cx="74" cy="66" r="4" fill="#6bcf7a"/>
-    <circle cx="88" cy="70" r="5" fill="#3f8a4c"/>
-    <rect x="20" y="86" width="16" height="22" fill="#2f6b3a"/>
-    <rect x="124" y="86" width="16" height="22" fill="#2f6b3a"/>
-    <circle cx="28" cy="80" r="10" fill="#4caf68"/>
-    <circle cx="132" cy="80" r="10" fill="#4caf68"/>`,
+    <defs>
+      <pattern id="consStone" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#9aa59a"/>
+        <path d="M0 16 Q11 10 22 16" fill="none" stroke="#7f8c7f" stroke-width="1"/>
+        <path d="M4 4 Q10 8 16 3" fill="none" stroke="#b8c4b8" stroke-width="1"/>
+      </pattern>
+      <filter id="consShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.2" flood-opacity="0.35"/>
+      </filter>
+    </defs>
+    <rect width="160" height="120" fill="url(#consStone)"/>
+    <rect x="0" y="0" width="160" height="10" fill="#7a8a7a"/>
+    <path d="M6 102 L80 14 L154 102 Z" fill="#c5d6c5" stroke="#4a6a4a" stroke-width="2.5"/>
+    <path d="M80 14 L80 102 M42 58 L118 58 M28 80 L132 80" stroke="#6a8a6a" stroke-width="1.5"/>
+    <g filter="url(#consShadow)">
+      <circle cx="80" cy="74" r="30" fill="#c9a227" stroke="#6b5328" stroke-width="3"/>
+      <circle cx="80" cy="74" r="20" fill="#2f6b3a"/>
+      <circle cx="80" cy="74" r="11" fill="#4caf68"/>
+      <circle cx="72" cy="68" r="5" fill="#6bcf7a"/><circle cx="90" cy="72" r="6" fill="#3f8a4c"/>
+      <circle cx="80" cy="82" r="4" fill="#7ed68a"/>
+    </g>
+    <rect x="18" y="88" width="18" height="24" fill="#2f6b3a"/><circle cx="27" cy="82" r="11" fill="#4caf68"/>
+    <rect x="124" y="88" width="18" height="24" fill="#2f6b3a"/><circle cx="133" cy="82" r="11" fill="#4caf68"/>
+    <rect x="8" y="20" width="14" height="28" fill="#8fb89a" stroke="#4a6a4a" stroke-width="1"/>
+    <rect x="138" y="20" width="14" height="28" fill="#8fb89a" stroke="#4a6a4a" stroke-width="1"/>`,
   ballroom: `
     <defs>
-      <pattern id="ballDiamond" width="20" height="20" patternUnits="userSpaceOnUse">
-        <rect width="20" height="20" fill="#e8d9b8"/>
-        <path d="M10 0 L20 10 L10 20 L0 10 Z" fill="#d7c4a0"/>
+      <pattern id="ballDiamond" width="18" height="18" patternUnits="userSpaceOnUse">
+        <rect width="18" height="18" fill="#e8d9b8"/>
+        <path d="M9 0 L18 9 L9 18 L0 9 Z" fill="#d7c4a0"/>
       </pattern>
+      <filter id="ballShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.3" flood-opacity="0.35"/>
+      </filter>
     </defs>
     <rect width="160" height="120" fill="url(#ballDiamond)"/>
-    <ellipse cx="80" cy="78" rx="48" ry="22" fill="#efe4cc" stroke="#c9a227" stroke-width="2"/>
-    <g transform="translate(48 28) rotate(-18)">
-      <rect x="0" y="24" width="70" height="18" rx="4" fill="#e7c76a" stroke="#6b5328" stroke-width="1.5"/>
-      <path d="M8 24 C8 8 28 4 36 24" fill="none" stroke="#e7c76a" stroke-width="6"/>
-      <circle cx="8" cy="24" r="5" fill="#d4b45a"/>
-      <rect x="52" y="16" width="18" height="10" fill="#c9a227"/>
-      <circle cx="70" cy="20" r="4" fill="#e7c76a"/>
+    <rect x="0" y="0" width="160" height="12" fill="#c9b896"/>
+    <rect x="0" y="0" width="10" height="120" fill="#b9a888"/>
+    <rect x="150" y="0" width="10" height="120" fill="#b9a888"/>
+    <rect x="16" y="16" width="16" height="20" fill="#8b7355" stroke="#c9a227" stroke-width="1"/>
+    <rect x="128" y="16" width="16" height="20" fill="#8b7355" stroke="#c9a227" stroke-width="1"/>
+    <ellipse cx="80" cy="86" rx="52" ry="24" fill="#efe4cc" stroke="#c9a227" stroke-width="2"/>
+    <g filter="url(#ballShadow)" transform="translate(46 26) rotate(-16)">
+      <rect x="0" y="26" width="74" height="20" rx="5" fill="#e7c76a" stroke="#6b5328" stroke-width="1.5"/>
+      <path d="M10 26 C10 6 32 2 40 26" fill="none" stroke="#e7c76a" stroke-width="7"/>
+      <circle cx="10" cy="26" r="6" fill="#d4b45a"/>
+      <rect x="54" y="16" width="20" height="12" fill="#c9a227"/>
+      <circle cx="74" cy="22" r="5" fill="#e7c76a"/>
+      <rect x="28" y="48" width="14" height="10" fill="#8b7355"/>
     </g>
-    <rect x="18" y="20" width="10" height="40" fill="#8b7355"/>
-    <rect x="132" y="20" width="10" height="40" fill="#8b7355"/>`,
+    <rect x="18" y="40" width="10" height="36" fill="#8b7355"/>
+    <rect x="132" y="40" width="10" height="36" fill="#8b7355"/>
+    <circle cx="80" cy="18" r="6" fill="#e7c76a"/>`,
   kitchen: `
     <defs>
-      <pattern id="kitchenBrick" width="14" height="8" patternUnits="userSpaceOnUse">
-        <rect width="14" height="8" fill="#b85a45"/>
-        <path d="M0 8 H14 M7 0 V8" stroke="#9a4636" stroke-width="1"/>
+      <pattern id="kitchenBrick" width="12" height="7" patternUnits="userSpaceOnUse">
+        <rect width="12" height="7" fill="#b85a45"/>
+        <path d="M0 7 H12 M6 0 V7" stroke="#9a4636" stroke-width="1"/>
       </pattern>
+      <filter id="kitShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.2" flood-opacity="0.35"/>
+      </filter>
     </defs>
     <rect width="160" height="120" fill="url(#kitchenBrick)"/>
-    <rect x="10" y="12" width="140" height="28" fill="#e8e0d4" stroke="#9a9080" stroke-width="1"/>
-    <rect x="16" y="18" width="22" height="16" fill="#c9c2b6"/>
-    <rect x="44" y="18" width="22" height="16" fill="#c9c2b6"/>
-    <rect x="72" y="18" width="22" height="16" fill="#b0c4d8"/>
-    <rect x="100" y="18" width="22" height="16" fill="#c9c2b6"/>
-    <rect x="128" y="18" width="16" height="16" fill="#c9c2b6"/>
-    <rect x="36" y="52" width="88" height="44" fill="#efe6d6" stroke="#8a8070" stroke-width="2"/>
-    <rect x="44" y="60" width="72" height="28" fill="#d7c4a3"/>
-    <circle cx="60" cy="74" r="3" fill="#6a7684"/>
-    <circle cx="80" cy="74" r="3" fill="#6a7684"/>
-    <circle cx="100" cy="74" r="3" fill="#6a7684"/>
-    <rect x="12" y="70" width="18" height="34" fill="#8d9aa8"/>
-    <rect x="130" y="70" width="18" height="34" fill="#8d9aa8"/>`,
+    <rect x="0" y="0" width="160" height="10" fill="#9a4636"/>
+    <g filter="url(#kitShadow)">
+      <rect x="8" y="12" width="144" height="30" fill="#efe6d6" stroke="#9a9080" stroke-width="1.5"/>
+      <rect x="14" y="18" width="24" height="18" fill="#d7cfc2"/>
+      <rect x="42" y="18" width="24" height="18" fill="#d7cfc2"/>
+      <rect x="70" y="18" width="24" height="18" fill="#a8bfd4"/>
+      <rect x="98" y="18" width="24" height="18" fill="#d7cfc2"/>
+      <rect x="126" y="18" width="20" height="18" fill="#c9c2b6"/>
+      <circle cx="82" cy="27" r="3" fill="#6a7684"/><circle cx="90" cy="27" r="3" fill="#6a7684"/>
+      <rect x="34" y="52" width="92" height="46" fill="#f4ebe0" stroke="#8a8070" stroke-width="2"/>
+      <rect x="42" y="60" width="76" height="30" fill="#d7c4a3"/>
+      <circle cx="58" cy="75" r="3.5" fill="#6a7684"/><circle cx="80" cy="75" r="3.5" fill="#6a7684"/>
+      <circle cx="102" cy="75" r="3.5" fill="#6a7684"/>
+    </g>
+    <rect x="10" y="72" width="20" height="36" fill="#8d9aa8" stroke="#6a7684" stroke-width="1"/>
+    <rect x="130" y="72" width="20" height="36" fill="#8d9aa8" stroke="#6a7684" stroke-width="1"/>
+    <rect x="14" y="78" width="12" height="8" fill="#c5d0da"/><rect x="134" y="78" width="12" height="8" fill="#c5d0da"/>
+    <rect x="8" y="48" width="16" height="12" fill="#c9a66b"/>`,
 };
 
 function roomArtSvg(roomId) {
