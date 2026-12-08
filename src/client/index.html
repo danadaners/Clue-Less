@@ -214,63 +214,69 @@
     .board-shell {
       position: relative;
       margin: 12px auto 16px;
-      padding: 18px 18px 22px;
+      padding: 22px 22px 26px;
       max-width: 1080px;
       background:
-        radial-gradient(ellipse at 30% 20%, #8a6a45 0%, transparent 50%),
-        linear-gradient(160deg, #5a422c 0%, #8b7355 45%, #3f2e1d 100%);
-      border: 5px solid #24180f;
+        radial-gradient(ellipse at 28% 18%, rgba(180, 140, 90, 0.55) 0%, transparent 48%),
+        radial-gradient(ellipse at 78% 88%, rgba(40, 24, 12, 0.35) 0%, transparent 42%),
+        repeating-linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.035) 0 1px,
+          transparent 1px 7px
+        ),
+        linear-gradient(160deg, #5a422c 0%, #8b7355 42%, #4a3420 78%, #3f2e1d 100%);
+      border: 6px solid #1a120a;
       box-shadow:
-        inset 0 0 0 2px #d4b56a,
-        inset 0 0 0 5px #3a2a1a,
-        0 16px 36px rgba(20, 16, 10, 0.45);
+        inset 0 0 0 2px #e2c57a,
+        inset 0 0 0 6px #3a2a1a,
+        inset 0 0 0 9px #c9a86a,
+        0 18px 40px rgba(20, 16, 10, 0.5);
+    }
+
+    .board-shell::before {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      pointer-events: none;
+      border: 1px solid rgba(212, 181, 106, 0.35);
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.18);
     }
 
     .confidential-folder {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin: 0 auto 12px;
-      width: min(280px, 70%);
-      padding: 10px 16px;
-      background:
-        radial-gradient(ellipse at 20% 30%, rgba(255, 220, 150, 0.18), transparent 55%),
-        linear-gradient(145deg, #4a2f1c 0%, #2b1a10 55%, #1a100a 100%);
+      display: block;
+      position: relative;
+      z-index: 1;
+      margin: 0 auto 16px;
+      width: min(320px, 78%);
+      height: auto;
       border: 2px solid #c9a227;
       box-shadow:
-        inset 0 0 0 1px rgba(212, 181, 106, 0.45),
-        0 4px 10px rgba(0, 0, 0, 0.35);
-      color: #e7c76a;
-      font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif;
-      font-size: 0.95rem;
-      font-weight: 700;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-    }
-
-    .confidential-folder::before,
-    .confidential-folder::after {
-      content: "✦";
-      font-size: 0.7rem;
-      opacity: 0.8;
+        0 6px 18px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 1px rgba(255, 220, 150, 0.25);
+      object-fit: cover;
+      max-height: 84px;
     }
 
     .board-grid {
       --tile: 22px;
-      --marble: #12402c;
+      position: relative;
+      z-index: 1;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr) 88px minmax(0, 1fr);
-      grid-template-rows: 220px 80px 220px 80px 220px;
+      grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr) 92px minmax(0, 1fr);
+      grid-template-rows: 230px 84px 230px 84px 230px;
       gap: 0;
       margin: 0 auto;
       width: 100%;
       background-color: #0c281c;
-      /* Repeating beveled marble tiles (classic Clue corridor look) */
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%231a5538'/%3E%3Cstop offset='45%25' stop-color='%2312402c'/%3E%3Cstop offset='100%25' stop-color='%230c2a1c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='22' height='22' fill='url(%23g)'/%3E%3Cpath d='M1 1 H21 V3 H3 V21 H1 Z' fill='%23ffffff' fill-opacity='0.16'/%3E%3Cpath d='M21 1 V21 H1 V19 H19 V1 Z' fill='%23000000' fill-opacity='0.32'/%3E%3Cpath d='M4 7 Q8 5 11 9 T18 8' fill='none' stroke='%23a8d4b8' stroke-opacity='0.18' stroke-width='1'/%3E%3Cpath d='M3 15 Q9 12 14 16' fill='none' stroke='%23060f0a' stroke-opacity='0.25' stroke-width='1'/%3E%3Crect x='0.5' y='0.5' width='21' height='21' fill='none' stroke='%2308140e' stroke-opacity='0.55'/%3E%3C/svg%3E");
-      background-size: var(--tile) var(--tile);
-      border: 3px solid #0d1a12;
-      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.4);
+      /* Painted marble hallway texture (8×8 tiles in source → map to CSS tile size) */
+      background-image: url("assets/board/marble-tile.jpg");
+      background-size: calc(var(--tile) * 8) calc(var(--tile) * 8);
+      background-repeat: repeat;
+      border: 4px solid #0a1610;
+      box-shadow:
+        inset 0 0 56px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 1px rgba(200, 230, 200, 0.1),
+        0 2px 0 rgba(226, 197, 122, 0.25);
     }
 
     .board-cell {
@@ -289,14 +295,28 @@
     .board-cell--marble {
       background: transparent;
       border: none;
-      outline: 1px solid rgba(6, 20, 12, 0.35);
+      outline: 1px solid rgba(4, 14, 10, 0.42);
       outline-offset: -1px;
       justify-content: center;
       color: #f3e6c0;
+      box-shadow:
+        inset 0 1px 0 rgba(220, 245, 220, 0.08),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.18);
     }
 
     .board-cell--hallway {
       cursor: default;
+    }
+
+    .board-cell--hallway::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 35%),
+        linear-gradient(0deg, rgba(0, 0, 0, 0.16), transparent 40%);
     }
 
     .board-cell--yard {
@@ -305,91 +325,126 @@
 
     .board-cell--room {
       justify-content: space-between;
-      border: 3px solid #120c08;
+      border: 3px solid #100a06;
       box-shadow:
-        inset 0 0 0 2px #c9a227,
-        inset 0 0 18px rgba(0, 0, 0, 0.18);
-      background: var(--room-floor, #e8dcc8);
+        inset 0 0 0 2px #e0c57a,
+        inset 0 0 0 4px rgba(60, 40, 20, 0.85),
+        inset 0 0 34px rgba(0, 0, 0, 0.32),
+        0 3px 8px rgba(0, 0, 0, 0.4);
+      background-color: #2a1c12;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
     }
+
+    .board-cell--room::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        linear-gradient(180deg, rgba(255, 236, 190, 0.16), transparent 26%),
+        radial-gradient(ellipse at 50% 18%, rgba(255, 220, 160, 0.1), transparent 55%),
+        linear-gradient(0deg, rgba(0, 0, 0, 0.28), transparent 34%),
+        linear-gradient(90deg, rgba(0, 0, 0, 0.12), transparent 18%, transparent 82%, rgba(0, 0, 0, 0.12));
+    }
+
+    .board-cell[data-room="study"] { background-image: url("assets/board/room-study.jpg"); }
+    .board-cell[data-room="hall"] { background-image: url("assets/board/room-hall.jpg"); }
+    .board-cell[data-room="lounge"] { background-image: url("assets/board/room-lounge.jpg"); }
+    .board-cell[data-room="library"] { background-image: url("assets/board/room-library.jpg"); }
+    .board-cell[data-room="billiard_room"] { background-image: url("assets/board/room-billiard.jpg"); }
+    .board-cell[data-room="dining_room"] { background-image: url("assets/board/room-dining.jpg"); }
+    .board-cell[data-room="conservatory"] { background-image: url("assets/board/room-conservatory.jpg"); }
+    .board-cell[data-room="ballroom"] { background-image: url("assets/board/room-ballroom.jpg"); }
+    .board-cell[data-room="kitchen"] { background-image: url("assets/board/room-kitchen.jpg"); }
 
     .board-cell--legal {
       outline: 3px solid #e07a2f;
       outline-offset: -3px;
       cursor: pointer;
       box-shadow:
-        inset 0 0 0 2px #c9a227,
-        inset 0 0 0 999px rgba(224, 122, 47, 0.2);
+        inset 0 0 0 2px #d4b56a,
+        inset 0 0 0 999px rgba(224, 122, 47, 0.22);
     }
 
     .board-cell--legal:hover {
       box-shadow:
-        inset 0 0 0 2px #c9a227,
-        inset 0 0 0 999px rgba(224, 122, 47, 0.32);
+        inset 0 0 0 2px #d4b56a,
+        inset 0 0 0 999px rgba(224, 122, 47, 0.34);
     }
 
     .room-plaque {
-      z-index: 3;
-      margin-top: 4px;
-      padding: 3px 10px;
-      background: linear-gradient(180deg, #f3e2b8 0%, #d7bf86 100%);
-      border: 1px solid #6b5328;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-      font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif;
-      font-size: 0.72rem;
-      letter-spacing: 0.06em;
+      z-index: 4;
+      margin-top: 8px;
+      padding: 5px 14px 4px;
+      background:
+        linear-gradient(180deg, #faf0d4 0%, #e8d09a 42%, #c9a86a 100%);
+      border: 1px solid #4a3618;
+      outline: 1px solid rgba(255, 240, 200, 0.35);
+      outline-offset: -3px;
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        inset 0 -1px 0 rgba(90, 60, 20, 0.25);
+      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       color: #1a1208;
       line-height: 1.15;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
     }
-
-    .room-art {
-      position: absolute;
-      inset: 4px;
-      z-index: 1;
-      pointer-events: none;
-    }
-
-    .room-art svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .board-cell[data-room="study"] { --room-floor: #5a4030; }
-    .board-cell[data-room="hall"] { --room-floor: #d9c9a8; }
-    .board-cell[data-room="lounge"] { --room-floor: #8b6a3d; }
-    .board-cell[data-room="library"] { --room-floor: #6b4d32; }
-    .board-cell[data-room="billiard_room"] { --room-floor: #4a3424; }
-    .board-cell[data-room="dining_room"] { --room-floor: #7a5733; }
-    .board-cell[data-room="conservatory"] { --room-floor: #9aa59a; }
-    .board-cell[data-room="ballroom"] { --room-floor: #e8d9b8; }
-    .board-cell[data-room="kitchen"] { --room-floor: #b85a45; }
 
     .secret-mark {
       position: absolute;
       z-index: 4;
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       pointer-events: none;
-      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+      object-fit: cover;
+      border-radius: 3px;
+      border: 1px solid rgba(201, 162, 39, 0.65);
+      box-shadow:
+        0 2px 5px rgba(0, 0, 0, 0.6),
+        inset 0 0 0 1px rgba(255, 230, 160, 0.15);
     }
 
-    .secret-mark--top-left { top: 6px; left: 6px; }
-    .secret-mark--top-right { top: 6px; right: 6px; }
-    .secret-mark--bottom-left { bottom: 6px; left: 6px; }
-    .secret-mark--bottom-right { bottom: 6px; right: 6px; }
+    .secret-mark--top-left { top: 8px; left: 8px; }
+    .secret-mark--top-right { top: 8px; right: 8px; }
+    .secret-mark--bottom-left { bottom: 8px; left: 8px; }
+    .secret-mark--bottom-right { bottom: 8px; right: 8px; }
 
     .start-label {
       z-index: 3;
-      max-width: 92%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      max-width: 96%;
+    }
+
+    .start-marker {
+      width: 34px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 3px;
+      border: 1px solid #5a4320;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    }
+
+    .start-label__text {
+      max-width: 100%;
       padding: 2px 5px;
-      background: linear-gradient(180deg, #f0dfb0, #c9ae72);
+      background: linear-gradient(180deg, #f3e4b8, #c9ae72);
       border: 1px solid #5a4320;
       color: #1a1208;
       font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif;
-      font-size: 0.52rem;
+      font-size: 0.5rem;
       font-weight: 700;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
       line-height: 1.15;
       text-align: center;
@@ -433,8 +488,13 @@
         padding: 2px 6px;
       }
 
-      .start-label {
-        font-size: 0.42rem;
+      .start-label__text {
+        font-size: 0.4rem;
+      }
+
+      .start-marker {
+        width: 24px;
+        height: 24px;
       }
 
       .token {
@@ -675,7 +735,7 @@
       <button type="button" id="open-checklist" class="btn">Checklist</button>
     </div>
     <div class="board-shell">
-      <div class="confidential-folder" aria-hidden="true">Confidential</div>
+      <img class="confidential-folder" src="assets/board/confidential-folder.jpg" alt="Confidential" aria-hidden="true">
       <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
     </div>
     <p class="muted" id="board-hint">Highlighted outline = legal move — click to move.</p>
