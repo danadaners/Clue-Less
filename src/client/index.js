@@ -125,18 +125,7 @@ const SECRET_PASSAGE_CORNER = {
   "room:kitchen": "bottom-right",
 };
 
-/** Classic-style START plaques on hallway start squares (FR-22 / START_POSITIONS). */
-const START_LABELS = {
-  "hallway:hall:lounge": "Start Miss Scarlet",
-  "hallway:dining_room:lounge": "Start Col. Mustard",
-  "hallway:ballroom:kitchen": "Start Mrs. White",
-  "hallway:ballroom:conservatory": "Start Mr. Green",
-  "hallway:conservatory:library": "Start Mrs. Peacock",
-  "hallway:library:study": "Start Prof. Plum",
-};
-
 const SECRET_MARK_SRC = "assets/board/secret-passage.jpg";
-const START_MARKER_SRC = "assets/board/start-marker.jpg";
 
 let myPlayerId = null;
 let gamePlayers = [];
@@ -329,22 +318,6 @@ function renderBoard() {
     if (cell.kind === "hallway") {
       el.className = "board-cell board-cell--marble board-cell--hallway";
       el.dataset.locationId = cell.locationId;
-      const startText = START_LABELS[cell.locationId];
-      if (startText) {
-        const start = document.createElement("div");
-        start.className = "start-label";
-        const badge = document.createElement("img");
-        badge.className = "start-marker";
-        badge.src = START_MARKER_SRC;
-        badge.alt = "";
-        badge.setAttribute("aria-hidden", "true");
-        const caption = document.createElement("span");
-        caption.className = "start-label__text";
-        caption.textContent = startText;
-        start.appendChild(badge);
-        start.appendChild(caption);
-        el.appendChild(start);
-      }
     } else {
       el.className = "board-cell board-cell--room";
       el.dataset.locationId = cell.locationId;

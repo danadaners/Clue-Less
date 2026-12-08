@@ -215,7 +215,7 @@
       position: relative;
       margin: 12px auto 16px;
       padding: 22px 22px 26px;
-      max-width: 1080px;
+      max-width: 1180px;
       background:
         radial-gradient(ellipse at 28% 18%, rgba(180, 140, 90, 0.55) 0%, transparent 48%),
         radial-gradient(ellipse at 78% 88%, rgba(40, 24, 12, 0.35) 0%, transparent 42%),
@@ -258,12 +258,12 @@
     }
 
     .board-grid {
-      --tile: 22px;
+      --tile: 24px;
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr) 92px minmax(0, 1fr);
-      grid-template-rows: 230px 84px 230px 84px 230px;
+      grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr) 100px minmax(0, 1fr);
+      grid-template-rows: 260px 96px 260px 96px 260px;
       gap: 0;
       margin: 0 auto;
       width: 100%;
@@ -377,25 +377,23 @@
 
     .room-plaque {
       z-index: 4;
-      margin-top: 8px;
-      padding: 5px 14px 4px;
-      background:
-        linear-gradient(180deg, #faf0d4 0%, #e8d09a 42%, #c9a86a 100%);
-      border: 1px solid #4a3618;
-      outline: 1px solid rgba(255, 240, 200, 0.35);
-      outline-offset: -3px;
+      margin-top: 10px;
+      padding: 7px 16px 6px;
+      background: #f5e6c0;
+      border: 2px solid #2a1c0c;
       box-shadow:
-        0 3px 6px rgba(0, 0, 0, 0.5),
-        inset 0 1px 0 rgba(255, 255, 255, 0.55),
-        inset 0 -1px 0 rgba(90, 60, 20, 0.25);
-      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
+        0 3px 6px rgba(0, 0, 0, 0.55),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+      font-family: "Segoe UI", Candara, Calibri, sans-serif;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #1a1208;
-      line-height: 1.15;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+      color: #140e08;
+      line-height: 1.1;
+      text-shadow: none;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
     }
 
     .secret-mark {
@@ -417,95 +415,60 @@
     .secret-mark--bottom-left { bottom: 8px; left: 8px; }
     .secret-mark--bottom-right { bottom: 8px; right: 8px; }
 
-    .start-label {
-      z-index: 3;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      max-width: 96%;
-    }
-
-    .start-marker {
-      width: 34px;
-      height: 34px;
-      object-fit: cover;
-      border-radius: 3px;
-      border: 1px solid #5a4320;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
-    }
-
-    .start-label__text {
-      max-width: 100%;
-      padding: 2px 5px;
-      background: linear-gradient(180deg, #f3e4b8, #c9ae72);
-      border: 1px solid #5a4320;
-      color: #1a1208;
-      font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif;
-      font-size: 0.5rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-      line-height: 1.15;
-      text-align: center;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-    }
-
     .board-tokens {
       display: flex;
       flex-wrap: wrap;
-      gap: 3px;
+      gap: 5px;
       justify-content: center;
-      margin-top: 2px;
+      margin: 6px 4px 8px;
       z-index: 3;
       position: relative;
     }
 
     .token {
-      width: 24px;
-      height: 24px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
-      border: 2px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+      border: 2px solid #fff;
+      box-shadow:
+        0 2px 5px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
       color: #fff;
-      font-size: 0.58rem;
+      font-family: "Segoe UI", Candara, Calibri, sans-serif;
+      font-size: 0.78rem;
       font-weight: 800;
+      letter-spacing: 0.02em;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       line-height: 1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
     }
 
     @media (max-width: 820px) {
       .board-grid {
-        --tile: 16px;
-        grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr) 56px minmax(0, 1fr);
-        grid-template-rows: 150px 56px 150px 56px 150px;
+        --tile: 18px;
+        grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
+        grid-template-rows: 180px 64px 180px 64px 180px;
       }
 
       .room-plaque {
-        font-size: 0.58rem;
-        padding: 2px 6px;
-      }
-
-      .start-label__text {
-        font-size: 0.4rem;
-      }
-
-      .start-marker {
-        width: 24px;
-        height: 24px;
+        font-size: 0.72rem;
+        padding: 4px 8px;
+        letter-spacing: 0.04em;
       }
 
       .token {
-        width: 18px;
-        height: 18px;
-        font-size: 0.48rem;
+        width: 28px;
+        height: 28px;
+        font-size: 0.62rem;
       }
 
       .secret-mark {
-        width: 26px;
-        height: 26px;
+        width: 28px;
+        height: 28px;
       }
     }
 
