@@ -371,7 +371,8 @@
     .board-shell {
       position: relative;
       margin: 12px auto 16px;
-      padding: 22px 22px 26px;
+      /* Equal inset on all sides now that the confidential banner is gone. */
+      padding: 18px;
       max-width: 1180px;
       background:
         radial-gradient(ellipse at 28% 18%, rgba(180, 140, 90, 0.55) 0%, transparent 48%),
@@ -397,21 +398,6 @@
       pointer-events: none;
       border: 1px solid rgba(212, 181, 106, 0.35);
       box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.18);
-    }
-
-    .confidential-folder {
-      display: block;
-      position: relative;
-      z-index: 1;
-      margin: 0 auto 16px;
-      width: min(320px, 78%);
-      height: auto;
-      border: 2px solid #c9a227;
-      box-shadow:
-        0 6px 18px rgba(0, 0, 0, 0.5),
-        inset 0 0 0 1px rgba(255, 220, 150, 0.25);
-      object-fit: cover;
-      max-height: 84px;
     }
 
     .board-grid {
@@ -629,37 +615,71 @@
       filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
     }
 
+    /* Full-cover disconnect overlay: never inherit the token's grayed filter. */
+    .token--offline {
+      overflow: visible;
+      isolation: auto;
+    }
+
+    .token--offline .token__face {
+      opacity: 0;
+    }
+
     .token__offline {
       position: absolute;
-      inset: 0;
-      z-index: 3;
+      inset: -2px;
+      z-index: 5;
       display: grid;
-      place-items: end center;
-      padding-bottom: 6%;
+      place-items: center;
       pointer-events: none;
+      border-radius: 50%;
       background:
-        linear-gradient(180deg, rgba(8, 12, 22, 0.08), rgba(8, 12, 22, 0.42) 70%, rgba(8, 12, 22, 0.58));
+        radial-gradient(circle at 32% 28%, #ffd28a, #ea580c 48%, #9a3412 78%, #7f1d1d);
+      border: 3px solid #fff7ed;
+      box-shadow:
+        0 0 0 2px rgba(127, 29, 29, 0.85),
+        0 4px 12px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      color: #fff7ed;
+      filter: none !important;
+      opacity: 1 !important;
     }
 
     .token__offline-badge {
-      width: 46%;
-      height: 46%;
-      border-radius: 50%;
+      width: 58%;
+      height: 58%;
       display: grid;
       place-items: center;
-      background:
-        radial-gradient(circle at 35% 30%, #ffd28a, #c2410c 62%, #7f1d1d);
-      border: 2px solid rgba(255, 245, 230, 0.95);
-      box-shadow:
-        0 2px 6px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.35);
       color: #fff7ed;
+      filter: none;
     }
 
     .token__offline-badge svg {
-      width: 66%;
-      height: 66%;
+      width: 100%;
+      height: 100%;
       display: block;
+    }
+
+    .token-strip__item--offline .token,
+    .board-tokens .token--offline {
+      filter: none !important;
+      opacity: 1 !important;
+    }
+
+    .board-tokens .token--active-turn {
+      filter: none;
+      opacity: 1;
+      transform: scale(1.08);
+      box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.92),
+        0 0 16px color-mix(in srgb, var(--token-color) 78%, transparent),
+        0 0 28px color-mix(in srgb, var(--token-color) 45%, transparent),
+        0 3px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    .board-tokens .token--waiting {
+      filter: brightness(0.28) saturate(0.35) grayscale(0.35);
+      opacity: 0.55;
     }
 
     .token-strip {
@@ -713,7 +733,9 @@
     }
 
     .token-strip__item--offline .token {
-      /* Keep turn dimming; offline badge carries the reconnect signal. */
+      /* Offline overlay is full-cover and must stay vivid. */
+      filter: none;
+      opacity: 1;
     }
 
     .token-strip__name {
@@ -1009,6 +1031,20 @@
       background: rgba(255, 255, 255, 0.5);
     }
 
+    .hand-section {
+      margin: 18px auto 10px;
+      max-width: 860px;
+      text-align: center;
+    }
+
+    .hand-section h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #20304f;
+    }
+
     #hand-list {
       display: flex;
       flex-wrap: wrap;
@@ -1016,6 +1052,12 @@
       justify-content: center;
       list-style: none;
       padding: 0;
+      margin: 0;
+    }
+
+    #leave-game-btn {
+      display: block;
+      margin: 16px auto 24px;
     }
 
     #hand-list .card {
@@ -1200,10 +1242,8 @@
       <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
     </div>
     <div class="board-shell">
-      <img class="confidential-folder" src="assets/board/confidential-folder.jpg" alt="Confidential" aria-hidden="true">
       <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
     </div>
-    <p class="muted" id="board-hint">Bright orange outline = legal move — double-click / double-tap to move there.</p>
     <div id="turn-actions" hidden>
       <h3>Your move</h3>
       <div id="move-actions"></div>
@@ -1216,8 +1256,11 @@
       </div>
       <p id="game-action-error" class="error" role="alert"></p>
     </div>
-    <h3>Your Cards</h3>
-    <ul id="hand-list"></ul>
+    <div id="hand-section" class="hand-section">
+      <h3>Your Cards</h3>
+      <ul id="hand-list"></ul>
+    </div>
+    <button type="button" id="leave-game-btn" class="btn">Leave game</button>
   </section>
 
   <script src="/socket.io/socket.io.js"></script>

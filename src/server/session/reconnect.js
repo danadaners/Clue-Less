@@ -5,7 +5,11 @@
  * and start a 60s grace; reconnect with a valid resumeToken resumes play.
  */
 
-export const RECONNECT_GRACE_MS = 60_000;
+/** Override with RECONNECT_GRACE_MS (milliseconds) for tests / local smoke. */
+export const RECONNECT_GRACE_MS = Math.max(
+  1_000,
+  Number(process.env.RECONNECT_GRACE_MS) || 60_000,
+);
 
 /**
  * Register or refresh the resume-token → seat mapping.
@@ -52,12 +56,15 @@ export function pauseForDisconnect(game, playerId, onGraceExpired) {
   if (player.reconnectTimer) {
     clearTimeout(player.reconnectTimer);
   }
+  // Fire against this seat's own grace window (not a shared max deadline).
+  const seatDeadline = deadline;
+  const delayMs = Math.max(0, seatDeadline - Date.now());
   player.reconnectTimer = setTimeout(() => {
     player.reconnectTimer = null;
     // Only cancel if this seat is still disconnected.
     if (player.connected) return;
     onGraceExpired(playerId);
-  }, RECONNECT_GRACE_MS);
+  }, delayMs);
 
   return { paused: true, deadline: game.disconnectDeadline };
 }

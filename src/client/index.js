@@ -456,13 +456,61 @@ function renderPauseBanner() {
   const secondsLeft = disconnectDeadline
     ? Math.max(0, Math.ceil((disconnectDeadline - Date.now()) / 1000))
     : null;
-  pauseBanner.textContent =
-    secondsLeft != null
-      ? `Game paused — waiting for a player to reconnect (${secondsLeft}s).`
-      : "Game paused — waiting for a player to reconnect.";
+  if (secondsLeft === 0) {
+    pauseBanner.textContent =
+      "Reconnect window expired — cancelling the game…";
+  } else if (secondsLeft != null) {
+    pauseBanner.textContent =
+      `Game paused — waiting for a player to reconnect (${secondsLeft}s).`;
+  } else {
+    pauseBanner.textContent = "Game paused — waiting for a player to reconnect.";
+  }
   if (disconnectDeadline && !pauseBannerTimer) {
     pauseBannerTimer = setInterval(renderPauseBanner, 1000);
   }
+}
+
+/** Return home after leaving or a cancelled game. */
+function returnHome(message) {
+  clearResumeSession({
+    gameId: $("game-view-id")?.textContent,
+    displayName: nameInput.value.trim(),
+  });
+  myPlayerId = null;
+  myResumeToken = null;
+  gamePlayers = [];
+  activePlayerId = null;
+  turnPhase = null;
+  stateVersion = 0;
+  eliminatedPlayerIds = [];
+  disconnectedPlayerIds = [];
+  gameOver = false;
+  gamePaused = false;
+  disconnectDeadline = null;
+  characterPositions = [];
+  legalMoves = [];
+  clearMoveUi();
+  renderPauseBanner();
+  gameView.hidden = true;
+  gameResult.hidden = true;
+  eliminationNote.hidden = true;
+  turnStatus.textContent = "";
+  lobbyView.hidden = true;
+  homeView.hidden = false;
+  if (nameField) nameField.hidden = false;
+  if (boards) boards.hidden = false;
+  if (message) showError(message);
+  else clearError();
+}
+
+function leaveCurrentGame() {
+  socket.emit(CLIENT.LEAVE_GAME, {}, (res) => {
+    if (!res || !res.ok) {
+      showError(res?.error || "Could not leave the game.");
+      return;
+    }
+    returnHome();
+  });
 }
 
 /** Force a clean socket close on tab close so the server emits PLAYER_DISCONNECTED promptly. */
@@ -493,6 +541,7 @@ function createOfflineOverlay() {
   const overlay = document.createElement("span");
   overlay.className = "token__offline";
   overlay.title = "Disconnected";
+  overlay.setAttribute("aria-label", "Disconnected");
   const badge = document.createElement("span");
   badge.className = "token__offline-badge";
   badge.innerHTML = OFFLINE_BADGE_SVG;
@@ -513,6 +562,7 @@ function createDogToken(characterId, { title, offline = false } = {}) {
   face.setAttribute("aria-hidden", "true");
   token.appendChild(face);
   if (offline) {
+    token.classList.add("token--offline");
     token.appendChild(createOfflineOverlay());
     token.title = `${token.title} (disconnected)`;
   }
@@ -538,9 +588,9 @@ function renderTokenStrip(players = gamePlayers) {
     const isOut = eliminatedPlayerIds.includes(player.id);
     const isOffline = disconnectedPlayerIds.includes(player.id);
     if (isOut) item.classList.add("token-strip__item--out");
+    else if (isOffline) item.classList.add("token-strip__item--offline");
     else if (isActive) item.classList.add("token-strip__item--active");
     else if (activePlayerId) item.classList.add("token-strip__item--dim");
-    if (isOffline) item.classList.add("token-strip__item--offline");
 
     const token = createDogToken(player.characterId, {
       title: CHARACTER_NAMES[player.characterId] || player.characterId,
@@ -629,9 +679,9 @@ function renderBoard() {
       const owner = gamePlayers.find((p) => p.characterId === characterId);
       const offline = owner ? disconnectedPlayerIds.includes(owner.id) : false;
       const token = createDogToken(characterId, { offline });
-      if (owner && !gameOver && activePlayerId) {
-        if (owner.id === activePlayerId) token.style.filter = "none";
-        else token.style.filter = "brightness(0.55) saturate(0.8)";
+      if (owner && !gameOver && activePlayerId && !offline) {
+        if (owner.id === activePlayerId) token.classList.add("token--active-turn");
+        else token.classList.add("token--waiting");
       }
       tokens.appendChild(token);
     }
@@ -1382,17 +1432,10 @@ socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId, displayName, paused } = {}) =>
 
 socket.on(PUBLIC.GAME_CANCELLED_DISCONNECT, ({ displayName, reason } = {}) => {
   const why = reason === "disconnected" ? "disconnected" : "left";
-  clearResumeSession();
-  gamePaused = false;
-  disconnectDeadline = null;
-  renderPauseBanner();
-  showError(`Game cancelled because ${displayName || "a player"} ${why}.`);
-  homeView.hidden = false;
-  if (nameField) nameField.hidden = false;
-  if (boards) boards.hidden = false;
-  lobbyView.hidden = true;
-  gameView.hidden = true;
+  returnHome(`Game cancelled because ${displayName || "a player"} ${why}.`);
 });
+
+$("leave-game-btn")?.addEventListener("click", leaveCurrentGame);
 
 socket.on(PUBLIC.GAME_STATE_UPDATE, (payload) => {
   console.log("Client: game_state_update", payload);

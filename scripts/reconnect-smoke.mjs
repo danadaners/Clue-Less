@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Smoke-test mid-game reconnection against a running server.
  * Usage: node scripts/reconnect-smoke.mjs
  */
@@ -456,6 +456,28 @@ async function run() {
     pass("after reconnect, active player can move or end turn");
   } catch (err) {
     fail("after reconnect, active player can move or end turn", err);
+  }
+
+  // --- Case 7: grace expiry cancels the game (requires short RECONNECT_GRACE_MS) ---
+  try {
+    const graceMs = Number(process.env.RECONNECT_GRACE_MS) || 60_000;
+    if (graceMs > 8_000) {
+      console.log(
+        `SKIP  grace expiry cancels game (set RECONNECT_GRACE_MS<=5000 to run; current=${graceMs})`,
+      );
+    } else {
+      const { host, p2, p3 } = await setupGame();
+      await sleep(200);
+      p2.socket.close();
+      await sleep(graceMs + 1500);
+      assert(host.cancelled === true, "expected GAME_CANCELLED_DISCONNECT after grace expiry");
+      assert(p3.cancelled === true, "peer did not receive cancel after grace expiry");
+      host.socket.close();
+      p3.socket.close();
+      pass("grace expiry cancels game");
+    }
+  } catch (err) {
+    fail("grace expiry cancels game", err);
   }
 
   const failed = results.filter((r) => !r.ok);
