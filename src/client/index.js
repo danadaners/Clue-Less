@@ -52,6 +52,7 @@ const actionLogDialog = $("action-log-dialog");
 const actionLogList = $("action-log-list");
 const checklistDialog = $("checklist-dialog");
 const checklistBody = $("checklist-body");
+const tokenStrip = $("token-strip");
 
 // Suggestion fields
 const suggestPanel = $("suggest-panel");
@@ -71,15 +72,19 @@ const ROOM_IDS = [
   "dining_room", "conservatory", "ballroom", "kitchen",
 ];
 
-/** Short token labels / colors for the simple board. */
+/** Character ring colors + short labels for dog-mascot tokens. */
 const TOKEN_STYLE = {
-  miss_scarlet: { short: "SC", color: "#c41e3a" },
-  colonel_mustard: { short: "MU", color: "#c9a227" },
-  mrs_white: { short: "WH", color: "#6b7280" },
-  mr_green: { short: "GR", color: "#2f6b3a" },
-  mrs_peacock: { short: "PE", color: "#3b5bdb" },
-  professor_plum: { short: "PL", color: "#6b3fa0" },
+  miss_scarlet: { short: "Scarlet", color: "#c41e3a" },
+  colonel_mustard: { short: "Mustard", color: "#c9a227" },
+  mrs_white: { short: "White", color: "#d9dde5" },
+  mr_green: { short: "Green", color: "#2f6b3a" },
+  mrs_peacock: { short: "Peacock", color: "#3b5bdb" },
+  professor_plum: { short: "Plum", color: "#6b3fa0" },
 };
+
+const DOG_TOKEN_SRC = "assets/hud/dog-token-face.jpg";
+const CHECKLIST_MARKS = ["", "x", "dot"];
+const checklistMarks = new Map();
 
 /**
  * Contiguous 5×5 manor board. Yard cells are non-walkable green marble
@@ -275,6 +280,61 @@ function renderGamePlayers(players) {
     li.textContent = `${CHARACTER_NAMES[player.characterId]} - ${player.displayName}${you}${active}${out}`;
     list.appendChild(li);
   }
+  renderTokenStrip(players);
+}
+
+function createDogToken(characterId, { title } = {}) {
+  const style = TOKEN_STYLE[characterId] || { short: "?", color: "#444" };
+  const token = document.createElement("span");
+  token.className = "token";
+  token.style.setProperty("--token-color", style.color);
+  token.title = title || CHARACTER_NAMES[characterId] || characterId;
+  const face = document.createElement("img");
+  face.className = "token__face";
+  face.src = DOG_TOKEN_SRC;
+  face.alt = "";
+  face.setAttribute("aria-hidden", "true");
+  token.appendChild(face);
+  return token;
+}
+
+function renderTokenStrip(players = gamePlayers) {
+  if (!tokenStrip) return;
+  tokenStrip.replaceChildren();
+  const list = players?.length
+    ? players
+    : Object.keys(CHARACTER_NAMES).map((characterId, index) => ({
+        id: `preview-${characterId}`,
+        characterId,
+        displayName: CHARACTER_NAMES[characterId],
+        previewIndex: index,
+      }));
+
+  for (const player of list) {
+    const item = document.createElement("div");
+    item.className = "token-strip__item";
+    const isActive = !gameOver && player.id === activePlayerId;
+    const isOut = eliminatedPlayerIds.includes(player.id);
+    if (isOut) item.classList.add("token-strip__item--out");
+    else if (isActive) item.classList.add("token-strip__item--active");
+    else if (activePlayerId) item.classList.add("token-strip__item--dim");
+
+    const token = createDogToken(player.characterId, {
+      title: CHARACTER_NAMES[player.characterId] || player.characterId,
+    });
+    const name = document.createElement("span");
+    name.className = "token-strip__name";
+    name.textContent = TOKEN_STYLE[player.characterId]?.short || CHARACTER_NAMES[player.characterId] || "?";
+    const meta = document.createElement("span");
+    meta.className = "token-strip__meta";
+    if (player.id === myPlayerId) meta.textContent = "You";
+    else if (isActive) meta.textContent = "Turn";
+    else if (isOut) meta.textContent = "Out";
+    else meta.textContent = player.displayName || "";
+
+    item.append(token, name, meta);
+    tokenStrip.appendChild(item);
+  }
 }
 
 function locationLabel(locationId) {
@@ -342,12 +402,12 @@ function renderBoard() {
     const tokens = document.createElement("div");
     tokens.className = "board-tokens";
     for (const characterId of tokensByLocation.get(cell.locationId) || []) {
-      const style = TOKEN_STYLE[characterId] || { short: "?", color: "#444" };
-      const token = document.createElement("span");
-      token.className = "token";
-      token.textContent = style.short;
-      token.title = CHARACTER_NAMES[characterId] || characterId;
-      token.style.background = style.color;
+      const owner = gamePlayers.find((p) => p.characterId === characterId);
+      const token = createDogToken(characterId);
+      if (owner && !gameOver && activePlayerId) {
+        if (owner.id === activePlayerId) token.style.filter = "none";
+        else token.style.filter = "brightness(0.55) saturate(0.8)";
+      }
       tokens.appendChild(token);
     }
     el.appendChild(tokens);
@@ -366,15 +426,24 @@ function renderBoard() {
 /** Graphics preview: show the board with starting tokens without a live game. */
 function showBoardPreview() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get("previewBoard") !== "1") return;
+  const previewBoard = params.get("previewBoard") === "1";
+  const previewHud = params.get("previewHud") === "1";
+  if (!previewBoard && !previewHud) return;
 
   homeView.hidden = true;
   nameField.hidden = true;
   boards.hidden = true;
   lobbyView.hidden = true;
   gameView.hidden = false;
-  $("game-view-id").textContent = "preview";
-  turnStatus.textContent = "Board graphics preview";
+  $("game-view-id").textContent = previewHud ? "hud-preview" : "preview";
+  turnStatus.textContent = previewHud ? "HUD graphics preview — Scarlet's turn" : "Board graphics preview";
+  myPlayerId = "preview-miss_scarlet";
+  activePlayerId = "preview-miss_scarlet";
+  gamePlayers = Object.keys(CHARACTER_NAMES).map((characterId) => ({
+    id: `preview-${characterId}`,
+    characterId,
+    displayName: CHARACTER_NAMES[characterId],
+  }));
   characterPositions = [
     { characterId: "miss_scarlet", locationId: "hallway:hall:lounge" },
     { characterId: "colonel_mustard", locationId: "hallway:dining_room:lounge" },
@@ -387,7 +456,23 @@ function showBoardPreview() {
     { moveType: "adjacent", destinationId: "room:hall" },
     { moveType: "adjacent", destinationId: "room:lounge" },
   ];
+  eliminatedPlayerIds = ["preview-mrs_white"];
+  buildChecklist();
+  // Seed a few notepad marks so screenshots show the grid in use.
+  for (const [key, mark] of [
+    ["colonel_mustard:preview-miss_scarlet", "x"],
+    ["knife:preview-mr_green", "dot"],
+    ["dining_room:preview-professor_plum", "x"],
+  ]) {
+    checklistMarks.set(key, mark);
+  }
+  buildChecklist();
+  renderGamePlayers(gamePlayers);
+  renderTurnStatus();
   renderBoard();
+  if (previewHud) {
+    checklistDialog.showModal();
+  }
 }
 
 function appendActionLog(message) {
@@ -404,26 +489,102 @@ function resetActionLog() {
   actionLogList.replaceChildren();
 }
 
+function checklistColumns() {
+  if (gamePlayers.length) {
+    return gamePlayers.map((player) => ({
+      key: player.id,
+      characterId: player.characterId,
+      color: TOKEN_STYLE[player.characterId]?.color || "#888",
+      title: CHARACTER_NAMES[player.characterId] || player.displayName,
+    }));
+  }
+  return Object.keys(CHARACTER_NAMES).map((characterId) => ({
+    key: characterId,
+    characterId,
+    color: TOKEN_STYLE[characterId]?.color || "#888",
+    title: CHARACTER_NAMES[characterId],
+  }));
+}
+
+function markGlyph(mark) {
+  if (mark === "x") return "×";
+  if (mark === "dot") return "•";
+  return "";
+}
+
+function syncNotepadRowStrike(row) {
+  const marked = [...row.querySelectorAll(".notepad-cell")].some(
+    (cell) => cell.dataset.mark === "x" || cell.dataset.mark === "dot",
+  );
+  row.classList.toggle("is-struck", marked);
+}
+
 function buildChecklist() {
   checklistBody.replaceChildren();
+  const columns = checklistColumns();
+  checklistBody.style.setProperty("--notepad-cols", String(Math.max(columns.length, 1)));
+
+  const players = document.createElement("div");
+  players.className = "notepad__players";
+  const spacer = document.createElement("div");
+  spacer.className = "notepad__players-spacer";
+  players.appendChild(spacer);
+  for (const column of columns) {
+    const dot = document.createElement("span");
+    dot.className = "notepad__player-dot";
+    dot.style.setProperty("--token-color", column.color);
+    dot.title = column.title;
+    players.appendChild(dot);
+  }
+  checklistBody.appendChild(players);
+
   const sections = [
-    ["Who", Object.keys(CHARACTER_NAMES)],
-    ["What", WEAPON_IDS],
-    ["Where", ROOM_IDS],
+    ["Suspects", Object.keys(CHARACTER_NAMES)],
+    ["Weapons", WEAPON_IDS],
+    ["Rooms", ROOM_IDS],
   ];
+
   for (const [heading, ids] of sections) {
-    const section = document.createElement("div");
-    section.className = "checklist-section";
+    const section = document.createElement("section");
+    section.className = "notepad-section";
     const h4 = document.createElement("h4");
     h4.textContent = heading;
     section.appendChild(h4);
+
     for (const id of ids) {
-      const label = document.createElement("label");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.dataset.checklistId = id;
-      label.append(input, document.createTextNode(cardName({ id })));
-      section.appendChild(label);
+      const row = document.createElement("div");
+      row.className = "notepad-row";
+      row.dataset.checklistId = id;
+      const label = document.createElement("div");
+      label.className = "notepad-label";
+      label.textContent = cardName({ id });
+      label.title = cardName({ id });
+      row.appendChild(label);
+
+      for (const column of columns) {
+        const key = `${id}:${column.key}`;
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "notepad-cell";
+        cell.dataset.markKey = key;
+        const mark = checklistMarks.get(key) || "";
+        cell.dataset.mark = mark;
+        cell.textContent = markGlyph(mark);
+        cell.title = `${cardName({ id })} — ${column.title}`;
+        cell.setAttribute("aria-label", `${cardName({ id })} mark for ${column.title}`);
+        cell.addEventListener("click", () => {
+          const current = checklistMarks.get(key) || "";
+          const next = CHECKLIST_MARKS[(CHECKLIST_MARKS.indexOf(current) + 1) % CHECKLIST_MARKS.length];
+          if (next) checklistMarks.set(key, next);
+          else checklistMarks.delete(key);
+          cell.dataset.mark = next;
+          cell.textContent = markGlyph(next);
+          syncNotepadRowStrike(row);
+        });
+        row.appendChild(cell);
+      }
+      syncNotepadRowStrike(row);
+      section.appendChild(row);
     }
     checklistBody.appendChild(section);
   }
@@ -462,11 +623,13 @@ function playerLabel(playerId) {
 function renderTurnStatus() {
   if (gameOver || !activePlayerId) {
     turnStatus.textContent = "";
+    renderTokenStrip(gamePlayers);
     return;
   }
   const mine = activePlayerId === myPlayerId;
   const who = mine ? "Your turn" : `${playerLabel(activePlayerId)}'s turn`;
   turnStatus.textContent = `${who} (${turnPhase || "—"})`;
+  renderTokenStrip(gamePlayers);
 }
 
 function clearMoveUi() {
@@ -723,9 +886,10 @@ socket.on(PUBLIC.LOBBY_UPDATE, ({ gameId, players, availableCharacters, canStart
 socket.on(PRIVATE.GAME_STARTED, (payload) => {
   console.log(`Client: game ${payload.gameId} started`, payload);
   resetActionLog();
-  buildChecklist();
+  checklistMarks.clear();
   legalMoves = [];
   showGameScreen(payload.gameId, payload.players);
+  buildChecklist();
   renderHand(payload.hand);
   applyPublicState(payload);
   clearMoveUi();
