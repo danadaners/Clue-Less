@@ -185,14 +185,171 @@
       color: #9b1c1c;
       font-weight: 700;
     }
-    .accuse-panel {
-      margin-top: 16px;
-      padding-top: 12px;
-      border-top: 1px solid #c9ced6;
+    #pause-banner {
+      margin: 8px auto 12px;
+      max-width: 640px;
+      padding: 10px 14px;
+      border: 2px solid #c45c26;
+      background:
+        linear-gradient(180deg, #fff6ea, #ffe2c4);
+      color: #3a1d0c;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(80, 30, 0, 0.18);
     }
-    .accuse-panel select {
-      margin: 4px;
-      padding: 6px;
+
+    .accuse-dialog {
+      width: min(920px, 96vw);
+      max-height: min(92vh, 900px);
+      padding: 0;
+      border: 4px solid #1a120a;
+      background:
+        radial-gradient(ellipse at 30% 10%, rgba(180, 140, 90, 0.35), transparent 50%),
+        linear-gradient(165deg, #5a422c 0%, #8b7355 45%, #3f2e1d 100%);
+      color: #f7ecda;
+      box-shadow:
+        inset 0 0 0 2px #e2c57a,
+        inset 0 0 0 6px #3a2a1a,
+        0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .accuse-dialog::backdrop {
+      background: rgba(12, 10, 8, 0.72);
+    }
+
+    .accuse-dialog__body {
+      padding: 18px 18px 20px;
+      overflow: auto;
+      max-height: min(92vh, 900px);
+    }
+
+    .accuse-dialog__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .accuse-dialog__header h3 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f6e7c4;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .accuse-dialog__warning {
+      margin: 0 0 14px;
+      color: #ffd9a8;
+      font-weight: 600;
+    }
+
+    .accuse-section {
+      margin: 0 0 16px;
+    }
+
+    .accuse-section h4 {
+      margin: 0 0 8px;
+      font-size: 0.85rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #e2c57a;
+    }
+
+    .accuse-card-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .accuse-card {
+      --card-accent: #c9a227;
+      width: 108px;
+      min-height: 142px;
+      padding: 10px 8px 12px;
+      border: 3px solid color-mix(in srgb, var(--card-accent) 70%, #1a120a);
+      border-radius: 10px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 38%),
+        radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.2), transparent 55%),
+        var(--card-face, #2a2118);
+      background-size: auto, auto, cover;
+      background-position: center;
+      color: #fff8ea;
+      font-weight: 800;
+      font-size: 0.78rem;
+      letter-spacing: 0.03em;
+      text-align: center;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+      box-shadow:
+        0 4px 10px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 1px rgba(255, 230, 160, 0.25);
+      cursor: pointer;
+      transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+    }
+
+    .accuse-card:hover,
+    .accuse-card:focus-visible {
+      transform: translateY(-3px) scale(1.03);
+      outline: none;
+      box-shadow:
+        0 8px 16px rgba(0, 0, 0, 0.5),
+        0 0 0 2px #ffe08a,
+        inset 0 0 0 1px rgba(255, 230, 160, 0.4);
+    }
+
+    .accuse-card.is-selected {
+      transform: translateY(-4px) scale(1.05);
+      box-shadow:
+        0 0 0 3px #ffb84a,
+        0 10px 18px rgba(0, 0, 0, 0.55),
+        inset 0 0 0 1px rgba(255, 245, 210, 0.55);
+      filter: brightness(1.08);
+    }
+
+    .accuse-card--suspect {
+      --card-accent: #c41e3a;
+    }
+
+    .accuse-card--weapon {
+      --card-accent: #6b7280;
+      background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 40%),
+        linear-gradient(145deg, #4b5563, #1f2937 58%, #111827);
+    }
+
+    .accuse-card--room {
+      --card-accent: #2f6b3a;
+      color: #fff8e8;
+    }
+
+    .accuse-card__label {
+      display: block;
+      margin-top: 8px;
+      line-height: 1.15;
+    }
+
+    .accuse-dialog__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 8px;
+    }
+
+    .accuse-dialog__actions .btn {
+      max-width: none;
+    }
+
+    #accuse-error {
+      min-height: 1.2em;
+      text-align: center;
+      color: #ffb4a8;
+      font-weight: 700;
     }
     #game-view {
       max-width: 1120px;
@@ -361,18 +518,31 @@
     .board-cell[data-room="kitchen"] { background-image: url("assets/board/room-kitchen.jpg"); }
 
     .board-cell--legal {
-      outline: 3px solid #e07a2f;
-      outline-offset: -3px;
+      outline: 10px solid #ffb000;
+      outline-offset: -10px;
       cursor: pointer;
       box-shadow:
-        inset 0 0 0 2px #d4b56a,
-        inset 0 0 0 999px rgba(224, 122, 47, 0.22);
+        inset 0 0 0 4px #fff3b0,
+        inset 0 0 0 999px rgba(255, 176, 0, 0.55),
+        0 0 0 4px rgba(255, 220, 120, 0.95),
+        0 0 28px rgba(255, 150, 0, 0.75);
+      animation: legal-pulse 1.2s ease-in-out infinite;
+      z-index: 2;
     }
 
-    .board-cell--legal:hover {
+    .board-cell--legal:hover,
+    .board-cell--legal:focus-visible {
+      outline-color: #ffd24a;
       box-shadow:
-        inset 0 0 0 2px #d4b56a,
-        inset 0 0 0 999px rgba(224, 122, 47, 0.34);
+        inset 0 0 0 4px #fff8d0,
+        inset 0 0 0 999px rgba(255, 190, 40, 0.62),
+        0 0 0 5px rgba(255, 240, 170, 1),
+        0 0 32px rgba(255, 170, 0, 0.85);
+    }
+
+    @keyframes legal-pulse {
+      0%, 100% { filter: brightness(1.05); }
+      50% { filter: brightness(1.22); }
     }
 
     .room-plaque {
@@ -940,6 +1110,31 @@
       </div>
     </div>
   </dialog>
+  <dialog id="accuse-dialog" class="accuse-dialog">
+    <div class="accuse-dialog__body">
+      <div class="accuse-dialog__header">
+        <h3>Make an accusation</h3>
+        <button type="button" id="close-accusation" class="btn">Close</button>
+      </div>
+      <p class="accuse-dialog__warning">If you're wrong, you're out of the game.</p>
+      <section class="accuse-section">
+        <h4>Suspect</h4>
+        <div id="accuse-suspects" class="accuse-card-row" role="listbox" aria-label="Suspect"></div>
+      </section>
+      <section class="accuse-section">
+        <h4>Weapon</h4>
+        <div id="accuse-weapons" class="accuse-card-row" role="listbox" aria-label="Weapon"></div>
+      </section>
+      <section class="accuse-section">
+        <h4>Room</h4>
+        <div id="accuse-rooms" class="accuse-card-row" role="listbox" aria-label="Room"></div>
+      </section>
+      <p id="accuse-error" role="alert"></p>
+      <div class="accuse-dialog__actions">
+        <button type="button" id="accuse-btn" class="btn btn--primary">Accuse</button>
+      </div>
+    </div>
+  </dialog>
 
   <div class="name-field">
     <input id="display-name" type="text" maxlength="20" autocomplete="nickname" placeholder="enter your name"
@@ -994,6 +1189,7 @@
       <p id="result-detail"></p>
     </div>
     <p id="turn-status"></p>
+    <p id="pause-banner" hidden></p>
     <div id="token-strip" class="token-strip" aria-label="Players and turn order"></div>
     <p id="elimination-note" class="elimination-note" hidden>
       Your accusation was wrong, so you're out. You can still show cards to disprove suggestions.
@@ -1001,12 +1197,13 @@
     <div class="game-tools">
       <button type="button" id="open-action-log" class="btn">Action log</button>
       <button type="button" id="open-checklist" class="btn">Clue sheet</button>
+      <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
     </div>
     <div class="board-shell">
       <img class="confidential-folder" src="assets/board/confidential-folder.jpg" alt="Confidential" aria-hidden="true">
       <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
     </div>
-    <p class="muted" id="board-hint">Highlighted outline = legal move — click to move.</p>
+    <p class="muted" id="board-hint">Bright orange outline = legal move — double-click / double-tap to move there.</p>
     <div id="turn-actions" hidden>
       <h3>Your move</h3>
       <div id="move-actions"></div>
@@ -1016,14 +1213,6 @@
         <select id="suggest-suspect" aria-label="Suspect"></select>
         <select id="suggest-weapon" aria-label="Weapon"></select>
         <button id="suggest-btn" class="btn">Make Suggestion</button>
-      </div>
-      <div id="accuse-panel" class="accuse-panel" hidden>
-        <h3>Make an accusation</h3>
-        <p class="muted">If you're wrong, you're out of the game.</p>
-        <select id="accuse-suspect" aria-label="Suspect"></select>
-        <select id="accuse-weapon" aria-label="Weapon"></select>
-        <select id="accuse-room" aria-label="Room"></select>
-        <button id="accuse-btn" class="btn">Accuse</button>
       </div>
       <p id="game-action-error" class="error" role="alert"></p>
     </div>

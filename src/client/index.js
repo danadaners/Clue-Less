@@ -61,16 +61,33 @@ const disproofOverlay = $("disproof-overlay");
 const disproofSubmit = $("disproof-submit");
 
 // Accusation and game over
-const accusePanel = $("accuse-panel");
+const accuseDialog = $("accuse-dialog");
+const openAccusationBtn = $("open-accusation");
 const accuseBtn = $("accuse-btn");
+const accuseError = $("accuse-error");
 const gameResult = $("game-result");
 const eliminationNote = $("elimination-note");
+const pauseBanner = $("pause-banner");
 
 const WEAPON_IDS = ["knife", "candlestick", "revolver", "rope", "lead_pipe", "wrench"];
 const ROOM_IDS = [
   "study", "hall", "lounge", "library", "billiard_room",
   "dining_room", "conservatory", "ballroom", "kitchen",
 ];
+
+const ROOM_CARD_ART = {
+  study: "assets/board/room-study.jpg",
+  hall: "assets/board/room-hall.jpg",
+  lounge: "assets/board/room-lounge.jpg",
+  library: "assets/board/room-library.jpg",
+  billiard_room: "assets/board/room-billiard.jpg",
+  dining_room: "assets/board/room-dining.jpg",
+  conservatory: "assets/board/room-conservatory.jpg",
+  ballroom: "assets/board/room-ballroom.jpg",
+  kitchen: "assets/board/room-kitchen.jpg",
+};
+
+const RESUME_STORAGE_KEY = "clueLess.resumeSession";
 
 /** Character ring colors + short labels for dog-mascot tokens. */
 const TOKEN_STYLE = {
@@ -133,6 +150,7 @@ const SECRET_PASSAGE_CORNER = {
 const SECRET_MARK_SRC = "assets/board/secret-passage.jpg";
 
 let myPlayerId = null;
+let myResumeToken = null;
 let gamePlayers = [];
 let activePlayerId = null;
 let turnPhase = null;
@@ -141,9 +159,15 @@ let eliminatedPlayerIds = [];
 /** Player ids currently shown as disconnected on the token strip / board. */
 let disconnectedPlayerIds = [];
 let gameOver = false;
+let gamePaused = false;
+let disconnectDeadline = null;
+let pauseBannerTimer = null;
 let characterPositions = [];
 let legalMoves = [];
 let actionLog = [];
+let accuseSelection = { suspectId: "", weaponId: "", roomId: "" };
+/** Suppress reconnect attempts after an intentional tab-close disconnect signal. */
+let intentionalUnload = false;
 
 const OFFLINE_BADGE_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
@@ -192,13 +216,40 @@ function joinGame(displayName, gameId)
     return;
   }
   clearError();
+
+  const saved =
+    loadResumeForGame(gameId, displayName) ||
+    (String(loadResumeSession()?.gameId || "").toUpperCase() === String(gameId).toUpperCase()
+      ? loadResumeSession()
+      : null);
+  if (saved?.resumeToken) {
+    reconnectWithToken(saved.resumeToken, { fromHome: true });
+    return;
+  }
+
   socket.emit(CLIENT.JOIN_GAME, { displayName, gameId }, (res) => {
     if (!res || !res.ok) {
-      showError(res?.error || "Could not join the game.");
+      const started =
+        /already started/i.test(res?.error || "") ||
+        res?.code === "GAME_IN_PROGRESS";
+      showError(
+        started
+          ? "That game has already started. If you disconnected, use the same name you had and join again to reconnect."
+          : res?.error || "Could not join the game.",
+      );
       return;
     }
 
     myPlayerId = res.playerId;
+    myResumeToken = res.resumeToken || null;
+    if (res.resumeToken) {
+      saveResumeSession({
+        gameId: res.gameId,
+        playerId: res.playerId,
+        resumeToken: res.resumeToken,
+        displayName,
+      });
+    }
     showLobby(res.gameId);
     console.log(`Client: ${displayName} joined game ${res.gameId}`);
   });
@@ -282,6 +333,104 @@ function renderGamePlayers(players) {
   renderTokenStrip(players);
 }
 
+function resumeIdentityKey(gameId, displayName) {
+  return `${RESUME_STORAGE_KEY}:${String(gameId || "").toUpperCase()}:${String(displayName || "")
+    .trim()
+    .toLowerCase()}`;
+}
+
+function saveResumeSession({ gameId, playerId, resumeToken, displayName }) {
+  if (!resumeToken) return;
+  myResumeToken = resumeToken;
+  const payload = JSON.stringify({ gameId, playerId, resumeToken, displayName });
+  try {
+    sessionStorage.setItem(RESUME_STORAGE_KEY, payload);
+  } catch {
+    // private mode / quota
+  }
+  try {
+    if (gameId && displayName) {
+      localStorage.setItem(resumeIdentityKey(gameId, displayName), payload);
+    }
+  } catch {
+    // private mode / quota
+  }
+}
+
+function loadResumeSession() {
+  try {
+    const raw = sessionStorage.getItem(RESUME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.resumeToken) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function loadResumeForGame(gameId, displayName) {
+  try {
+    const raw = localStorage.getItem(resumeIdentityKey(gameId, displayName));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.resumeToken) return null;
+    if (String(parsed.gameId || "").toUpperCase() !== String(gameId || "").toUpperCase()) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearResumeSession({ gameId, displayName } = {}) {
+  const saved = loadResumeSession();
+  const idGame = gameId || saved?.gameId;
+  const idName = displayName || saved?.displayName;
+  myResumeToken = null;
+  try {
+    sessionStorage.removeItem(RESUME_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    if (idGame && idName) {
+      localStorage.removeItem(resumeIdentityKey(idGame, idName));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function reconnectWithToken(token, { fromHome = false } = {}) {
+  if (!token || intentionalUnload) return;
+  socket.emit(CLIENT.RECONNECT_SESSION, { resumeToken: token }, (res) => {
+    if (!res || !res.ok) {
+      if (res?.code === "ALREADY_JOINED") return;
+      if (res?.code === "SESSION_EXPIRED") {
+        clearResumeSession();
+        if (fromHome) showError(res?.error || "Your previous game session expired.");
+        return;
+      }
+      if (fromHome) showError(res?.error || "Could not reconnect to that game.");
+      return;
+    }
+    myPlayerId = res.playerId;
+    myResumeToken = token;
+    clearError();
+    console.log(`Client: reconnected to game ${res.gameId}`);
+  });
+}
+
+function tryReconnectSession() {
+  if (intentionalUnload) return;
+  const saved = loadResumeSession();
+  const token = saved?.resumeToken || myResumeToken;
+  if (!token) return;
+  reconnectWithToken(token);
+}
+
 function markPlayerDisconnected(playerId) {
   if (!playerId || disconnectedPlayerIds.includes(playerId)) return;
   disconnectedPlayerIds = [...disconnectedPlayerIds, playerId];
@@ -291,6 +440,54 @@ function markPlayerReconnected(playerId) {
   if (!playerId) return;
   disconnectedPlayerIds = disconnectedPlayerIds.filter((id) => id !== playerId);
 }
+
+function renderPauseBanner() {
+  if (!pauseBanner) return;
+  if (!gamePaused || gameOver) {
+    pauseBanner.hidden = true;
+    pauseBanner.textContent = "";
+    if (pauseBannerTimer) {
+      clearInterval(pauseBannerTimer);
+      pauseBannerTimer = null;
+    }
+    return;
+  }
+  pauseBanner.hidden = false;
+  const secondsLeft = disconnectDeadline
+    ? Math.max(0, Math.ceil((disconnectDeadline - Date.now()) / 1000))
+    : null;
+  pauseBanner.textContent =
+    secondsLeft != null
+      ? `Game paused — waiting for a player to reconnect (${secondsLeft}s).`
+      : "Game paused — waiting for a player to reconnect.";
+  if (disconnectDeadline && !pauseBannerTimer) {
+    pauseBannerTimer = setInterval(renderPauseBanner, 1000);
+  }
+}
+
+/** Force a clean socket close on tab close so the server emits PLAYER_DISCONNECTED promptly. */
+function signalTabClosing() {
+  if (!myPlayerId || gameView.hidden || gameOver) return;
+  intentionalUnload = true;
+  try {
+    socket.io.opts.reconnection = false;
+  } catch {
+    // ignore
+  }
+  try {
+    socket.disconnect();
+  } catch {
+    // ignore
+  }
+}
+
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
+  signalTabClosing();
+});
+window.addEventListener("beforeunload", () => {
+  signalTabClosing();
+});
 
 function createOfflineOverlay() {
   const overlay = document.createElement("span");
@@ -443,8 +640,28 @@ function renderBoard() {
     const move = legalByDestination.get(cell.locationId);
     if (move && !gameOver) {
       el.classList.add("board-cell--legal");
-      el.title = `Move to ${locationLabel(cell.locationId)}`;
-      el.addEventListener("click", () => sendMove(move));
+      el.tabIndex = 0;
+      el.title = gamePaused
+        ? `Legal move to ${locationLabel(cell.locationId)} (game paused)`
+        : `Double-click or double-tap to move to ${locationLabel(cell.locationId)}`;
+      if (!gamePaused) {
+        el.addEventListener("dblclick", (event) => {
+          event.preventDefault();
+          sendMove(move);
+        });
+        // Mobile: two quick taps count as a move confirmation.
+        let lastTapAt = 0;
+        el.addEventListener("pointerup", (event) => {
+          if (event.pointerType === "mouse") return;
+          const now = Date.now();
+          if (now - lastTapAt < 420) {
+            lastTapAt = 0;
+            sendMove(move);
+          } else {
+            lastTapAt = now;
+          }
+        });
+      }
     }
 
     boardGrid.appendChild(el);
@@ -456,15 +673,18 @@ function showBoardPreview() {
   const params = new URLSearchParams(window.location.search);
   const previewBoard = params.get("previewBoard") === "1";
   const previewHud = params.get("previewHud") === "1";
-  if (!previewBoard && !previewHud) return;
+  const previewChecklist = params.get("previewChecklist") === "1";
+  const previewAccuse = params.get("previewAccuse") === "1";
+  const previewMoves = params.get("previewMoves") === "1";
+  if (!previewBoard && !previewHud && !previewChecklist && !previewAccuse && !previewMoves) return;
 
   homeView.hidden = true;
   nameField.hidden = true;
   boards.hidden = true;
   lobbyView.hidden = true;
   gameView.hidden = false;
-  $("game-view-id").textContent = previewHud ? "hud-preview" : "preview";
-  turnStatus.textContent = previewHud ? "HUD graphics preview — Scarlet's turn" : "Board graphics preview";
+  $("game-view-id").textContent =
+    previewHud || previewAccuse || previewChecklist || previewMoves ? "hud-preview" : "preview";
   myPlayerId = "preview-miss_scarlet";
   activePlayerId = "preview-miss_scarlet";
   gamePlayers = Object.keys(CHARACTER_NAMES).map((characterId) => ({
@@ -485,7 +705,15 @@ function showBoardPreview() {
     { moveType: "adjacent", destinationId: "room:lounge" },
   ];
   eliminatedPlayerIds = ["preview-mrs_white"];
-  disconnectedPlayerIds = ["preview-mr_green"];
+  disconnectedPlayerIds = previewMoves || previewAccuse ? [] : ["preview-mr_green"];
+  // Pause + countdown for disconnect UX screenshots only.
+  gamePaused = previewHud && !previewMoves && !previewAccuse && !previewChecklist;
+  disconnectDeadline = gamePaused ? Date.now() + 45_000 : null;
+  turnStatus.textContent = gamePaused
+    ? "Game paused"
+    : previewHud || previewChecklist || previewAccuse || previewMoves
+      ? "HUD graphics preview — Scarlet's turn"
+      : "Board graphics preview";
   buildChecklist();
   // Seed a few notepad marks so screenshots show the grid in use.
   for (const [key, mark] of [
@@ -497,10 +725,17 @@ function showBoardPreview() {
   }
   buildChecklist();
   renderGamePlayers(gamePlayers);
-  renderTurnStatus();
+  renderPauseBanner();
+  if (openAccusationBtn) openAccusationBtn.hidden = false;
+  if (!gamePaused) renderTurnStatus();
+  else renderTokenStrip(gamePlayers);
+  // Legal-move highlights should still show in pause preview for brightness shots.
   renderBoard();
-  if (previewHud) {
+  if (previewChecklist) {
     checklistDialog.showModal();
+  }
+  if (previewAccuse) {
+    openAccusationDialog();
   }
 }
 
@@ -653,22 +888,43 @@ function renderTurnStatus() {
   if (gameOver || !activePlayerId) {
     turnStatus.textContent = "";
     renderTokenStrip(gamePlayers);
+    syncAccusationButton();
+    return;
+  }
+  if (gamePaused) {
+    turnStatus.textContent = "Game paused";
+    renderTokenStrip(gamePlayers);
+    syncAccusationButton();
     return;
   }
   const mine = activePlayerId === myPlayerId;
   const who = mine ? "Your turn" : `${playerLabel(activePlayerId)}'s turn`;
   turnStatus.textContent = `${who} (${turnPhase || "—"})`;
   renderTokenStrip(gamePlayers);
+  syncAccusationButton();
+}
+
+function syncAccusationButton() {
+  if (!openAccusationBtn) return;
+  const mine = activePlayerId === myPlayerId;
+  const canAccuse =
+    Boolean(mine) &&
+    !gameOver &&
+    !gamePaused &&
+    turnPhase !== "awaiting_disproval" &&
+    !eliminatedPlayerIds.includes(myPlayerId);
+  openAccusationBtn.hidden = !canAccuse;
+  if (!canAccuse && accuseDialog?.open) accuseDialog.close();
 }
 
 function clearMoveUi() {
   moveActions.replaceChildren();
   endTurnBtn.hidden = true;
-  accusePanel.hidden = true;
   suggestPanel.hidden = true;
   turnActions.hidden = true;
   gameActionError.textContent = "";
   legalMoves = [];
+  syncAccusationButton();
   if (boardGrid) renderBoard();
 }
 
@@ -677,7 +933,7 @@ function renderMoveUi({ legalMoves: moves = [], canEndTurn = false, canSuggest =
   renderBoard();
 
   const mine = activePlayerId === myPlayerId;
-  if (!mine || gameOver) {
+  if (!mine || gameOver || gamePaused) {
     clearMoveUi();
     return;
   }
@@ -686,26 +942,20 @@ function renderMoveUi({ legalMoves: moves = [], canEndTurn = false, canSuggest =
   gameActionError.textContent = "";
   moveActions.replaceChildren();
 
-  // Board clicks handle adjacent/secret destinations; keep buttons for stay
-  // and as a backup list for hallways/rooms.
+  // Destinations are chosen on the board (double-click / double-tap).
+  // Keep only "Stay in room" when suggestion-moved, since it has no board square.
   for (const move of legalMoves) {
+    if (move.moveType !== "stay") continue;
     const button = document.createElement("button");
     button.className = "btn";
-    if (move.moveType === "stay") {
-      button.textContent = "Stay in room";
-    } else if (move.moveType === "secret_passage") {
-      button.textContent = `Secret passage → ${locationLabel(move.destinationId)}`;
-    } else {
-      button.textContent = `Move to ${locationLabel(move.destinationId)}`;
-    }
+    button.textContent = "Stay in room";
     button.addEventListener("click", () => sendMove(move));
     moveActions.appendChild(button);
   }
 
   suggestPanel.hidden = !canSuggest;
   endTurnBtn.hidden = !canEndTurn;
-  // You can accuse any time on your turn, except while waiting for a disproval
-  accusePanel.hidden = turnPhase === "awaiting_disproval";
+  syncAccusationButton();
 }
 
 function fillSelect(select, ids, label) {
@@ -713,26 +963,122 @@ function fillSelect(select, ids, label) {
   for (const id of ids) select.appendChild(new Option(cardName({ id }), id));
 }
 
-fillSelect($("accuse-suspect"), Object.keys(CHARACTER_NAMES), "Suspect");
-fillSelect($("accuse-weapon"), WEAPON_IDS, "Weapon");
-fillSelect($("accuse-room"), ROOM_IDS, "Room");
 fillSelect($("suggest-suspect"), Object.keys(CHARACTER_NAMES), "Suspect");
 fillSelect($("suggest-weapon"), WEAPON_IDS, "Weapon");
 
+function buildAccuseCardButton({ id, category, selectedId, onSelect }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `accuse-card accuse-card--${category}`;
+  button.dataset.id = id;
+  button.setAttribute("role", "option");
+  button.setAttribute("aria-selected", selectedId === id ? "true" : "false");
+  if (selectedId === id) button.classList.add("is-selected");
+
+  if (category === "suspect") {
+    const color = TOKEN_STYLE[id]?.color || "#444";
+    button.style.setProperty("--card-accent", color);
+    button.style.setProperty(
+      "--card-face",
+      `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.28), transparent 48%), ${color}`,
+    );
+    const face = document.createElement("img");
+    face.src = DOG_TOKEN_SRC;
+    face.alt = "";
+    face.setAttribute("aria-hidden", "true");
+    face.style.width = "58px";
+    face.style.height = "58px";
+    face.style.objectFit = "contain";
+    face.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.45))";
+    button.appendChild(face);
+  } else if (category === "room") {
+    const art = ROOM_CARD_ART[id];
+    if (art) button.style.setProperty("--card-face", `url("${art}")`);
+  } else {
+    button.style.setProperty("--card-face", "linear-gradient(145deg, #4b5563, #111827)");
+  }
+
+  const label = document.createElement("span");
+  label.className = "accuse-card__label";
+  label.textContent = cardName({ id });
+  button.appendChild(label);
+  button.addEventListener("click", () => onSelect(id));
+  return button;
+}
+
+function renderAccusationPicker() {
+  const suspectRow = $("accuse-suspects");
+  const weaponRow = $("accuse-weapons");
+  const roomRow = $("accuse-rooms");
+  if (!suspectRow || !weaponRow || !roomRow) return;
+
+  suspectRow.replaceChildren(
+    ...Object.keys(CHARACTER_NAMES).map((id) =>
+      buildAccuseCardButton({
+        id,
+        category: "suspect",
+        selectedId: accuseSelection.suspectId,
+        onSelect: (next) => {
+          accuseSelection.suspectId = next;
+          renderAccusationPicker();
+        },
+      }),
+    ),
+  );
+  weaponRow.replaceChildren(
+    ...WEAPON_IDS.map((id) =>
+      buildAccuseCardButton({
+        id,
+        category: "weapon",
+        selectedId: accuseSelection.weaponId,
+        onSelect: (next) => {
+          accuseSelection.weaponId = next;
+          renderAccusationPicker();
+        },
+      }),
+    ),
+  );
+  roomRow.replaceChildren(
+    ...ROOM_IDS.map((id) =>
+      buildAccuseCardButton({
+        id,
+        category: "room",
+        selectedId: accuseSelection.roomId,
+        onSelect: (next) => {
+          accuseSelection.roomId = next;
+          renderAccusationPicker();
+        },
+      }),
+    ),
+  );
+}
+
+function openAccusationDialog() {
+  accuseSelection = { suspectId: "", weaponId: "", roomId: "" };
+  if (accuseError) accuseError.textContent = "";
+  renderAccusationPicker();
+  accuseDialog.showModal();
+}
+
+openAccusationBtn?.addEventListener("click", () => openAccusationDialog());
+$("close-accusation")?.addEventListener("click", () => accuseDialog.close());
 
 accuseBtn.addEventListener("click", () => {
-  const suspectId = $("accuse-suspect").value;
-  const weaponId = $("accuse-weapon").value;
-  const roomId = $("accuse-room").value;
+  const { suspectId, weaponId, roomId } = accuseSelection;
   if (!suspectId || !weaponId || !roomId) {
-    gameActionError.textContent = "Choose a suspect, a weapon, and a room.";
+    if (accuseError) accuseError.textContent = "Choose a suspect, a weapon, and a room.";
     return;
   }
+  if (accuseError) accuseError.textContent = "";
   gameActionError.textContent = "";
   socket.emit(CLIENT.MAKE_ACCUSATION, { suspectId, weaponId, roomId }, (res) => {
     if (!res || !res.ok) {
-      gameActionError.textContent = res?.error || "Could not make the accusation.";
+      const message = res?.error || "Could not make the accusation.";
+      if (accuseError) accuseError.textContent = message;
+      gameActionError.textContent = message;
+      return;
     }
+    accuseDialog.close();
   });
 });
 
@@ -825,8 +1171,62 @@ function applyPublicState(payload) {
     renderBoard();
   }
   if (payload.eliminatedPlayerIds) eliminatedPlayerIds = payload.eliminatedPlayerIds;
+  if (payload.paused !== undefined) gamePaused = Boolean(payload.paused);
+  if (payload.disconnectDeadline !== undefined) {
+    disconnectDeadline = payload.disconnectDeadline;
+  }
+  if (Array.isArray(payload.connectedPlayerIds)) {
+    const online = new Set(payload.connectedPlayerIds);
+    disconnectedPlayerIds = gamePlayers
+      .filter((p) => !online.has(p.id))
+      .map((p) => p.id);
+    gamePlayers = gamePlayers.map((p) => ({
+      ...p,
+      connected: online.has(p.id),
+    }));
+  }
+  renderPauseBanner();
   renderTurnStatus();
   renderGamePlayers(gamePlayers);
+}
+
+/** Rebuild the game view from a private state_snapshot after reconnect. */
+function applyStateSnapshot(payload) {
+  gameOver = Boolean(payload.gameEnded);
+  gamePaused = Boolean(payload.paused);
+  disconnectDeadline = payload.disconnectDeadline ?? null;
+  gamePlayers = (payload.players || []).map((p) => ({
+    ...p,
+    connected: p.connected !== false,
+  }));
+  disconnectedPlayerIds = gamePlayers.filter((p) => p.connected === false).map((p) => p.id);
+  showGameScreen(payload.gameId, gamePlayers);
+  buildChecklist();
+  renderHand(payload.hand || []);
+  applyPublicState(payload);
+  if (payload.pendingDisproval) {
+    const list = $("disproof-select");
+    list.replaceChildren();
+    for (const card of payload.pendingDisproval.matchingCardIds || []) {
+      list.add(new Option(cardName({ id: card }), card));
+    }
+    const { suspectId, weaponId, roomId, suggesterId } = payload.pendingDisproval;
+    $("disproof-text").textContent =
+      `${playerLabel(suggesterId)} made the suggestion: ` +
+      `${describeSolution({ suspectId, weaponId, roomId })}. ` +
+      "Select a card to disprove their suggestion.";
+    disproofOverlay.show();
+    disproofSubmit.disabled = false;
+  }
+  if (!gamePaused && payload.activePlayerId === myPlayerId) {
+    renderMoveUi({
+      legalMoves: payload.legalMoves || [],
+      canEndTurn: Boolean(payload.canEndTurn),
+      canSuggest: Boolean(payload.canSuggest),
+    });
+  } else {
+    clearMoveUi();
+  }
 }
 
 $("open-action-log").addEventListener("click", () => actionLogDialog.showModal());
@@ -865,6 +1265,15 @@ createBtn.addEventListener("click", () => {
     }
 
     myPlayerId = res.playerId;
+    myResumeToken = res.resumeToken || null;
+    if (res.resumeToken) {
+      saveResumeSession({
+        gameId: res.gameId,
+        playerId: res.playerId,
+        resumeToken: res.resumeToken,
+        displayName,
+      });
+    }
     showLobby(res.gameId);
     console.log(`Client: Game ${res.gameId} created by ${res.displayName}`);
   });
@@ -918,42 +1327,111 @@ socket.on(PRIVATE.GAME_STARTED, (payload) => {
   checklistMarks.clear();
   legalMoves = [];
   disconnectedPlayerIds = [];
+  gamePaused = false;
+  disconnectDeadline = null;
+  intentionalUnload = false;
+  if (myResumeToken) {
+    const me = payload.players?.find((p) => p.id === myPlayerId);
+    saveResumeSession({
+      gameId: payload.gameId,
+      playerId: myPlayerId,
+      resumeToken: myResumeToken,
+      displayName: me?.displayName || nameInput.value.trim(),
+    });
+  }
   showGameScreen(payload.gameId, payload.players);
   buildChecklist();
   renderHand(payload.hand);
   applyPublicState(payload);
   clearMoveUi();
+  renderPauseBanner();
   appendActionLog("Game started.");
 });
 
-socket.on(PUBLIC.PLAYER_DISCONNECTED, ({ playerId } = {}) => {
+socket.on(PUBLIC.PLAYER_DISCONNECTED, ({ playerId, displayName, reconnectDeadline } = {}) => {
   markPlayerDisconnected(playerId);
+  gamePaused = true;
+  if (reconnectDeadline) disconnectDeadline = reconnectDeadline;
+  renderPauseBanner();
+  clearMoveUi();
   renderTokenStrip(gamePlayers);
   renderBoard();
   if (playerId) {
     appendActionLog(`${playerLabel(playerId)} disconnected.`);
+  } else if (displayName) {
+    appendActionLog(`${displayName} disconnected.`);
   }
 });
 
-socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId } = {}) => {
+socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId, displayName, paused } = {}) => {
   markPlayerReconnected(playerId);
+  gamePaused = Boolean(paused);
+  if (!paused) disconnectDeadline = null;
+  gamePlayers = gamePlayers.map((p) =>
+    p.id === playerId ? { ...p, connected: true } : p,
+  );
+  renderPauseBanner();
   renderTokenStrip(gamePlayers);
   renderBoard();
   if (playerId) {
     appendActionLog(`${playerLabel(playerId)} reconnected.`);
+  } else if (displayName) {
+    appendActionLog(`${displayName} reconnected.`);
   }
+});
+
+socket.on(PUBLIC.GAME_CANCELLED_DISCONNECT, ({ displayName, reason } = {}) => {
+  const why = reason === "disconnected" ? "disconnected" : "left";
+  clearResumeSession();
+  gamePaused = false;
+  disconnectDeadline = null;
+  renderPauseBanner();
+  showError(`Game cancelled because ${displayName || "a player"} ${why}.`);
+  homeView.hidden = false;
+  if (nameField) nameField.hidden = false;
+  if (boards) boards.hidden = false;
+  lobbyView.hidden = true;
+  gameView.hidden = true;
 });
 
 socket.on(PUBLIC.GAME_STATE_UPDATE, (payload) => {
   console.log("Client: game_state_update", payload);
   applyPublicState(payload);
   logPublicAction(payload);
-  if (payload.activePlayerId !== myPlayerId) {
+  if (payload.activePlayerId !== myPlayerId || gamePaused) {
     legalMoves = [];
     renderBoard();
     clearMoveUi();
   }
 });
+
+socket.on(PRIVATE.RECONNECT_SUCCESS, (payload) => {
+  console.log("Client: reconnect_success", payload);
+  intentionalUnload = false;
+  clearError();
+  const saved = loadResumeSession();
+  if (saved?.resumeToken) {
+    saveResumeSession({
+      gameId: payload.gameId || saved.gameId,
+      playerId: payload.playerId || saved.playerId,
+      resumeToken: saved.resumeToken,
+      displayName: saved.displayName,
+    });
+  }
+});
+
+socket.on(PRIVATE.STATE_SNAPSHOT, (payload) => {
+  console.log("Client: state_snapshot", payload);
+  applyStateSnapshot(payload);
+});
+
+socket.on("connect", () => {
+  tryReconnectSession();
+});
+
+if (socket.connected) {
+  tryReconnectSession();
+}
 
 // A wrong accusation: that player is out; the game goes on
 socket.on(PUBLIC.ACCUSATION_RESULT, ({ playerId, suspectId, weaponId, roomId }) => {
