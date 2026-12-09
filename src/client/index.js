@@ -76,13 +76,13 @@ const ROOM_IDS = [
 const TOKEN_STYLE = {
   miss_scarlet: { short: "Scarlet", color: "#c41e3a" },
   colonel_mustard: { short: "Mustard", color: "#c9a227" },
-  mrs_white: { short: "White", color: "#d9dde5" },
+  mrs_white: { short: "White", color: "#c8ced8" },
   mr_green: { short: "Green", color: "#2f6b3a" },
   mrs_peacock: { short: "Peacock", color: "#3b5bdb" },
   professor_plum: { short: "Plum", color: "#6b3fa0" },
 };
 
-const DOG_TOKEN_SRC = "assets/hud/dog-token-face.jpg";
+const DOG_TOKEN_SRC = "assets/hud/dog-token-face.png";
 const CHECKLIST_MARKS = ["", "x", "dot"];
 const checklistMarks = new Map();
 
@@ -138,10 +138,18 @@ let activePlayerId = null;
 let turnPhase = null;
 let stateVersion = 0;
 let eliminatedPlayerIds = [];
+/** Player ids currently shown as disconnected on the token strip / board. */
+let disconnectedPlayerIds = [];
 let gameOver = false;
 let characterPositions = [];
 let legalMoves = [];
 let actionLog = [];
+
+const OFFLINE_BADGE_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<path fill="currentColor" d="M12 18.7a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4zm-4.6-6.1 1.5 1.5a4.4 4.4 0 0 1 6.2 0l1.5-1.5a6.5 6.5 0 0 0-9.2 0zm-3.1-3.1 1.5 1.5a8.8 8.8 0 0 1 12.4 0l1.5-1.5a10.9 10.9 0 0 0-15.4 0z"/>' +
+  '<path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M4.2 4.2 19.8 19.8"/>' +
+  "</svg>";
 
 
 function cardName(card) {
@@ -270,20 +278,32 @@ function showGameScreen(gameId, players) {
 }
 
 function renderGamePlayers(players) {
-  const list = $("game-player-list");
-  list.replaceChildren();
-  for (const player of players) {
-    const li = document.createElement("li");
-    const you = player.id === myPlayerId ? " (you)" : "";
-    const active = !gameOver && player.id === activePlayerId ? " — active" : "";
-    const out = eliminatedPlayerIds.includes(player.id) ? " (eliminated)" : "";
-    li.textContent = `${CHARACTER_NAMES[player.characterId]} - ${player.displayName}${you}${active}${out}`;
-    list.appendChild(li);
-  }
+  // Token strip is the in-game player/turn HUD; no bottom text list.
   renderTokenStrip(players);
 }
 
-function createDogToken(characterId, { title } = {}) {
+function markPlayerDisconnected(playerId) {
+  if (!playerId || disconnectedPlayerIds.includes(playerId)) return;
+  disconnectedPlayerIds = [...disconnectedPlayerIds, playerId];
+}
+
+function markPlayerReconnected(playerId) {
+  if (!playerId) return;
+  disconnectedPlayerIds = disconnectedPlayerIds.filter((id) => id !== playerId);
+}
+
+function createOfflineOverlay() {
+  const overlay = document.createElement("span");
+  overlay.className = "token__offline";
+  overlay.title = "Disconnected";
+  const badge = document.createElement("span");
+  badge.className = "token__offline-badge";
+  badge.innerHTML = OFFLINE_BADGE_SVG;
+  overlay.appendChild(badge);
+  return overlay;
+}
+
+function createDogToken(characterId, { title, offline = false } = {}) {
   const style = TOKEN_STYLE[characterId] || { short: "?", color: "#444" };
   const token = document.createElement("span");
   token.className = "token";
@@ -295,6 +315,10 @@ function createDogToken(characterId, { title } = {}) {
   face.alt = "";
   face.setAttribute("aria-hidden", "true");
   token.appendChild(face);
+  if (offline) {
+    token.appendChild(createOfflineOverlay());
+    token.title = `${token.title} (disconnected)`;
+  }
   return token;
 }
 
@@ -315,12 +339,15 @@ function renderTokenStrip(players = gamePlayers) {
     item.className = "token-strip__item";
     const isActive = !gameOver && player.id === activePlayerId;
     const isOut = eliminatedPlayerIds.includes(player.id);
+    const isOffline = disconnectedPlayerIds.includes(player.id);
     if (isOut) item.classList.add("token-strip__item--out");
     else if (isActive) item.classList.add("token-strip__item--active");
     else if (activePlayerId) item.classList.add("token-strip__item--dim");
+    if (isOffline) item.classList.add("token-strip__item--offline");
 
     const token = createDogToken(player.characterId, {
       title: CHARACTER_NAMES[player.characterId] || player.characterId,
+      offline: isOffline,
     });
     const name = document.createElement("span");
     name.className = "token-strip__name";
@@ -403,7 +430,8 @@ function renderBoard() {
     tokens.className = "board-tokens";
     for (const characterId of tokensByLocation.get(cell.locationId) || []) {
       const owner = gamePlayers.find((p) => p.characterId === characterId);
-      const token = createDogToken(characterId);
+      const offline = owner ? disconnectedPlayerIds.includes(owner.id) : false;
+      const token = createDogToken(characterId, { offline });
       if (owner && !gameOver && activePlayerId) {
         if (owner.id === activePlayerId) token.style.filter = "none";
         else token.style.filter = "brightness(0.55) saturate(0.8)";
@@ -457,6 +485,7 @@ function showBoardPreview() {
     { moveType: "adjacent", destinationId: "room:lounge" },
   ];
   eliminatedPlayerIds = ["preview-mrs_white"];
+  disconnectedPlayerIds = ["preview-mr_green"];
   buildChecklist();
   // Seed a few notepad marks so screenshots show the grid in use.
   for (const [key, mark] of [
@@ -888,12 +917,31 @@ socket.on(PRIVATE.GAME_STARTED, (payload) => {
   resetActionLog();
   checklistMarks.clear();
   legalMoves = [];
+  disconnectedPlayerIds = [];
   showGameScreen(payload.gameId, payload.players);
   buildChecklist();
   renderHand(payload.hand);
   applyPublicState(payload);
   clearMoveUi();
   appendActionLog("Game started.");
+});
+
+socket.on(PUBLIC.PLAYER_DISCONNECTED, ({ playerId } = {}) => {
+  markPlayerDisconnected(playerId);
+  renderTokenStrip(gamePlayers);
+  renderBoard();
+  if (playerId) {
+    appendActionLog(`${playerLabel(playerId)} disconnected.`);
+  }
+});
+
+socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId } = {}) => {
+  markPlayerReconnected(playerId);
+  renderTokenStrip(gamePlayers);
+  renderBoard();
+  if (playerId) {
+    appendActionLog(`${playerLabel(playerId)} reconnected.`);
+  }
 });
 
 socket.on(PUBLIC.GAME_STATE_UPDATE, (payload) => {
