@@ -20,7 +20,11 @@ import { createDeck, createSolution, dealCards } from "./game/cards.js";
 import { GAME_PHASE, TURN_PHASE } from "./game/turn.js";
 import { makeSuggestion, submitDisproval, makeAccusation } from "./game/suggestion.js";
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
+// Bind loopback explicitly. listen(PORT) alone uses 0.0.0.0/[::], which can
+// succeed on Windows even when another process already owns 127.0.0.1:PORT
+// (e.g. Cursor), so npm start prints localhost while browsers get RST.
+const HOST = process.env.HOST || "127.0.0.1";
 
 const app = express();
 const server = http.createServer(app);
@@ -416,8 +420,22 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(
+      `Port ${PORT} on ${HOST} is already in use.\n` +
+        `Free the listener, or pick another port, e.g.:\n` +
+        `  PowerShell:  $env:PORT=3001; npm start\n` +
+        `  cmd.exe:     set PORT=3001&& npm start`,
+    );
+    process.exit(1);
+  }
+  throw err;
+});
+
+server.listen(PORT, HOST, () => {
+  const urlHost = HOST === "0.0.0.0" || HOST === "::" ? "localhost" : HOST;
+  console.log(`Server running at http://${urlHost}:${PORT}`);
 });
 
 
