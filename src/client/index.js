@@ -328,6 +328,7 @@ startBtn.addEventListener("click", () => {
 
 /** Placeholder game screen: hides the home and lobby, shows the game view. */
 function showGameScreen(gameId, players) {
+  document.body.classList.add("is-playing");
   homeView.hidden = true;
   nameField.hidden = true;
   boards.hidden = true;
@@ -500,6 +501,7 @@ function returnHome(message) {
   legalMoves = [];
   clearMoveUi();
   renderPauseBanner();
+  document.body.classList.remove("is-playing");
   gameView.hidden = true;
   gameResult.hidden = true;
   eliminationNote.hidden = true;
@@ -510,16 +512,6 @@ function returnHome(message) {
   if (boards) boards.hidden = false;
   if (message) showError(message);
   else clearError();
-}
-
-function leaveCurrentGame() {
-  socket.emit(CLIENT.LEAVE_GAME, {}, (res) => {
-    if (!res || !res.ok) {
-      showError(res?.error || "Could not leave the game.");
-      return;
-    }
-    returnHome();
-  });
 }
 
 /** Force a clean socket close on tab close so the server emits PLAYER_DISCONNECTED promptly. */
@@ -737,6 +729,7 @@ function showBoardPreview() {
   const previewMoves = params.get("previewMoves") === "1";
   if (!previewBoard && !previewHud && !previewChecklist && !previewAccuse && !previewMoves) return;
 
+  document.body.classList.add("is-playing");
   homeView.hidden = true;
   nameField.hidden = true;
   boards.hidden = true;
@@ -1474,8 +1467,6 @@ socket.on(PUBLIC.GAME_CANCELLED_DISCONNECT, ({ displayName, reason } = {}) => {
   const why = reason === "disconnected" ? "disconnected" : "left";
   returnHome(`Game cancelled because ${displayName || "a player"} ${why}.`);
 });
-
-$("leave-game-btn")?.addEventListener("click", leaveCurrentGame);
 
 socket.on(PUBLIC.GAME_STATE_UPDATE, (payload) => {
   console.log("Client: game_state_update", payload);

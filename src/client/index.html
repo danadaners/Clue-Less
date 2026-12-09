@@ -42,11 +42,34 @@
       min-height: 100vh;
     }
 
+    /* Drop the landing hero (logo → create/join) without changing board layout. */
+    body:not(.is-playing) {
+      padding-top: 72px;
+    }
+
+    body:not(.is-playing) .boards {
+      margin-top: 28px;
+    }
+
     .logo {
       display: block;
       width: 140px;
       height: auto;
       margin: 0 auto 8px;
+    }
+
+    /* Reclaim header space once the match is underway. */
+    body.is-playing {
+      margin-top: 8px;
+    }
+
+    body.is-playing .logo,
+    body.is-playing > h1 {
+      display: none;
+    }
+
+    body.is-playing #game-view {
+      margin-top: 0;
     }
 
     h1,
@@ -389,22 +412,139 @@
       padding: 0 12px;
     }
 
+    /* Match .game-stage columns so ID sits over the token strip and
+       status/tools sit over the right side of the board + cards. */
+    .game-hud {
+      display: grid;
+      grid-template-columns: 132px minmax(0, 1fr) 132px;
+      column-gap: 12px;
+      align-items: end;
+      margin: 0 0 10px;
+    }
+
+    .game-hud__left {
+      grid-column: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 0;
+      width: 100%;
+    }
+
+    .game-hud__id {
+      margin: 0;
+      width: 100%;
+      text-align: center;
+      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      font-size: 0.98rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f0e2c0;
+      text-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.55),
+        0 0 12px rgba(226, 197, 122, 0.22);
+    }
+
+    .game-hud__id span {
+      display: block;
+      color: #ffe7a8;
+      letter-spacing: 0.14em;
+      font-size: 1.05rem;
+    }
+
+    .game-hud__right {
+      grid-column: 2 / 4;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px 12px;
+      min-width: 0;
+      width: 100%;
+    }
+
+    .game-hud__right #turn-status {
+      margin: 0;
+      text-align: right;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #eef4fc;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+    }
+
     .game-tools {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      justify-content: center;
-      margin: 8px 0 12px;
+      justify-content: flex-end;
+      margin: 0;
     }
 
     .game-tools .btn {
+      --tool-face: #f4ecda;
+      --tool-edge: #2a1c10;
+      --tool-ink: #1a2744;
+      position: relative;
       max-width: none;
+      padding: 8px 14px 9px;
+      border: 2px solid var(--tool-edge);
+      border-radius: 9px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.42), transparent 42%),
+        linear-gradient(180deg, #fff8ea 0%, var(--tool-face) 48%, #d9c8a4 100%);
+      color: var(--tool-ink);
+      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      box-shadow:
+        inset 0 0 0 1px rgba(226, 197, 122, 0.7),
+        inset 0 -2px 0 rgba(90, 60, 20, 0.18),
+        0 1px 0 rgba(255, 236, 190, 0.35),
+        0 6px 14px rgba(8, 14, 28, 0.35);
+      cursor: pointer;
+      transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+    }
+
+    .game-tools .btn:hover,
+    .game-tools .btn:focus-visible {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+      box-shadow:
+        inset 0 0 0 1px rgba(236, 210, 140, 0.85),
+        inset 0 -2px 0 rgba(90, 60, 20, 0.16),
+        0 1px 0 rgba(255, 236, 190, 0.45),
+        0 8px 18px rgba(8, 14, 28, 0.4);
+      outline: none;
+    }
+
+    .game-tools .btn:active {
+      transform: translateY(1px);
+      filter: brightness(0.98);
+      box-shadow:
+        inset 0 0 0 1px rgba(226, 197, 122, 0.55),
+        inset 0 2px 4px rgba(60, 40, 15, 0.22),
+        0 2px 6px rgba(8, 14, 28, 0.28);
+    }
+
+    #open-accusation.btn {
+      --tool-face: #f3d7c2;
+      --tool-edge: #5a2418;
+      --tool-ink: #5c1d14;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.38), transparent 42%),
+        linear-gradient(180deg, #ffe8d8 0%, var(--tool-face) 48%, #e0b089 100%);
     }
 
     .game-stage {
       display: grid;
-      grid-template-columns: 118px minmax(0, 1fr) 148px;
-      gap: 14px;
+      grid-template-columns: 132px minmax(0, 1fr) 132px;
+      column-gap: 12px;
+      row-gap: 28px;
       align-items: start;
       margin: 0 auto 12px;
     }
@@ -412,10 +552,13 @@
     .board-shell {
       position: relative;
       margin: 0;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      box-sizing: border-box;
       /* Equal inset on all sides now that the confidential banner is gone. */
       padding: 18px;
       width: 100%;
-      max-width: none;
       background:
         radial-gradient(ellipse at 28% 18%, rgba(180, 140, 90, 0.55) 0%, transparent 48%),
         radial-gradient(ellipse at 78% 88%, rgba(40, 24, 12, 0.35) 0%, transparent 42%),
@@ -447,11 +590,15 @@
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr) 100px minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(64px, 100px) minmax(0, 1fr) minmax(64px, 100px) minmax(0, 1fr);
       grid-template-rows: 260px 96px 260px 96px 260px;
       gap: 0;
-      margin: 0 auto;
+      margin: 0;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      overflow: hidden;
       background-color: #0c281c;
       /* Painted marble hallway texture (8×8 tiles in source → map to CSS tile size) */
       background-image: url("assets/board/marble-tile.jpg");
@@ -733,7 +880,9 @@
       align-items: center;
       margin: 0;
       padding: 12px 8px;
-      max-width: none;
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
       width: 100%;
       background:
         linear-gradient(180deg, #f7f2e8 0%, #ebe4d6 100%);
@@ -1083,10 +1232,12 @@
 
     .hand-section {
       margin: 0;
-      max-width: none;
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
       width: 100%;
       text-align: center;
-      padding: 10px 8px 12px;
+      padding: 10px 6px 12px;
       background:
         linear-gradient(180deg, #f7f2e8 0%, #ebe4d6 100%);
       border: 1px solid rgba(220, 232, 248, 0.28);
@@ -1119,18 +1270,18 @@
       min-height: 120px;
     }
 
-    #leave-game-btn {
-      display: block;
-      margin: 16px auto 24px;
-    }
-
     #hand-list .card {
       --card-accent: #c9a227;
       position: relative;
-      width: 118px;
-      min-height: 152px;
+      z-index: 1;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 112px;
+      min-height: 148px;
       margin: 0;
-      padding: 8px 7px 10px;
+      padding: 8px 6px 10px;
       border: 3px solid color-mix(in srgb, var(--card-accent) 70%, #1a120a);
       border-radius: 10px;
       background:
@@ -1151,7 +1302,8 @@
     }
 
     #hand-list .card + .card {
-      margin-top: -58px;
+      /* Keep enough of the card above visible for its name. */
+      margin-top: -40px;
     }
 
     #hand-list .card:hover,
@@ -1162,12 +1314,13 @@
 
     #hand-list .card__art {
       display: block;
+      order: 2;
       width: 100%;
       height: 78px;
       object-fit: cover;
       border-radius: 6px;
       border: 1px solid rgba(255, 230, 160, 0.28);
-      margin: 0 auto 6px;
+      margin: 4px auto 0;
     }
 
     #hand-list .card--suspect .card__art {
@@ -1180,7 +1333,12 @@
 
     #hand-list .card__label {
       display: block;
+      order: 1;
+      flex-shrink: 0;
+      width: 100%;
       line-height: 1.15;
+      min-height: 2.3em;
+      padding: 0 2px;
     }
 
     #hand-list .card--suspect {
@@ -1196,9 +1354,14 @@
     }
 
     @media (max-width: 1100px) {
+      .game-hud,
       .game-stage {
-        grid-template-columns: 96px minmax(0, 1fr) 124px;
-        gap: 10px;
+        grid-template-columns: 112px minmax(0, 1fr) 112px;
+        column-gap: 10px;
+      }
+
+      .game-stage {
+        row-gap: 20px;
       }
 
       .token-strip__item .token {
@@ -1207,12 +1370,42 @@
       }
 
       #hand-list .card {
-        width: 104px;
-        min-height: 138px;
+        width: 96px;
+        min-height: 132px;
       }
     }
 
     @media (max-width: 820px) {
+      .game-hud {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+
+      .game-hud__left,
+      .game-hud__right {
+        grid-column: auto;
+        width: 100%;
+        align-items: flex-start;
+      }
+
+      .game-hud__id,
+      .game-hud__id span {
+        text-align: left;
+        display: inline;
+        font-size: 1rem;
+      }
+
+      .game-hud__right {
+        justify-content: space-between;
+      }
+
+      .game-hud__right #turn-status {
+        text-align: left;
+        white-space: normal;
+      }
+
       .game-stage {
         grid-template-columns: 1fr;
       }
@@ -1250,7 +1443,12 @@
     }
 
     .muted {
-      color: #b7c6dc;
+      color: #4a5d78;
+      font-weight: 600;
+    }
+
+    #game-list .muted {
+      color: #3a4a63;
     }
 
     #display-name,
@@ -1263,14 +1461,40 @@
     }
 
     .card.home-card {
-      background: color-mix(in srgb, var(--panel-cream) 94%, #fff);
-      color: var(--panel-ink);
-      border: 1px solid rgba(220, 232, 248, 0.28);
-      border-radius: 10px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-      padding: 12px 16px;
+      background: transparent;
+      color: #e8eef8;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 4px 0 8px;
       max-width: 420px;
       margin: 0 auto;
+    }
+
+    .home-card .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .home-card .btn {
+      min-width: 128px;
+      padding: 9px 16px;
+      border-radius: 9px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 6px 14px rgba(0, 0, 0, 0.28);
+    }
+
+    .home-card .input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 4px;
     }
 
     .boards h2,
@@ -1427,21 +1651,27 @@
   </div>
 
   <section id="game-view" hidden>
-    <h2>Game <span id="game-view-id"></span></h2>
+    <div class="game-hud">
+      <div class="game-hud__left">
+        <h2 class="game-hud__id">Game <span id="game-view-id"></span></h2>
+      </div>
+      <div class="game-hud__right">
+        <p id="turn-status"></p>
+        <div class="game-tools">
+          <button type="button" id="open-action-log" class="btn">Action log</button>
+          <button type="button" id="open-checklist" class="btn">Clue sheet</button>
+          <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
+        </div>
+      </div>
+    </div>
     <div id="game-result" class="game-result" hidden>
       <h3 id="result-title"></h3>
       <p id="result-detail"></p>
     </div>
-    <p id="turn-status"></p>
     <p id="pause-banner" hidden></p>
     <p id="elimination-note" class="elimination-note" hidden>
       Your accusation was wrong, so you're out. You can still show cards to disprove suggestions.
     </p>
-    <div class="game-tools">
-      <button type="button" id="open-action-log" class="btn">Action log</button>
-      <button type="button" id="open-checklist" class="btn">Clue sheet</button>
-      <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
-    </div>
     <div class="game-stage">
       <div id="token-strip" class="token-strip" aria-label="Players and turn order"></div>
       <div class="board-shell">
@@ -1463,7 +1693,6 @@
       </div>
       <p id="game-action-error" class="error" role="alert"></p>
     </div>
-    <button type="button" id="leave-game-btn" class="btn">Leave game</button>
   </section>
 
   <script src="/socket.io/socket.io.js"></script>
