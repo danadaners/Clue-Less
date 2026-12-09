@@ -87,6 +87,15 @@ const ROOM_CARD_ART = {
   kitchen: "assets/board/room-kitchen.jpg",
 };
 
+const WEAPON_CARD_ART = {
+  knife: "assets/hud/weapons/knife.jpg",
+  candlestick: "assets/hud/weapons/candlestick.jpg",
+  revolver: "assets/hud/weapons/revolver.jpg",
+  rope: "assets/hud/weapons/rope.jpg",
+  lead_pipe: "assets/hud/weapons/lead_pipe.jpg",
+  wrench: "assets/hud/weapons/wrench.jpg",
+};
+
 const RESUME_STORAGE_KEY = "clueLess.resumeSession";
 
 /** Character ring colors + short labels for dog-mascot tokens. */
@@ -781,6 +790,13 @@ function showBoardPreview() {
   else renderTokenStrip(gamePlayers);
   // Legal-move highlights should still show in pause preview for brightness shots.
   renderBoard();
+  renderHand([
+    { id: "miss_scarlet", category: "suspect" },
+    { id: "revolver", category: "weapon" },
+    { id: "kitchen", category: "room" },
+    { id: "rope", category: "weapon" },
+    { id: "library", category: "room" },
+  ]);
   if (previewChecklist) {
     checklistDialog.showModal();
   }
@@ -1016,6 +1032,45 @@ function fillSelect(select, ids, label) {
 fillSelect($("suggest-suspect"), Object.keys(CHARACTER_NAMES), "Suspect");
 fillSelect($("suggest-weapon"), WEAPON_IDS, "Weapon");
 
+function appendCardArt(container, { id, category }) {
+  const artClass = container.classList.contains("accuse-card")
+    ? "accuse-card__art"
+    : "card__art";
+
+  if (category === "suspect") {
+    const color = TOKEN_STYLE[id]?.color || "#444";
+    container.style.setProperty("--card-accent", color);
+    container.style.setProperty(
+      "--card-face",
+      `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.28), transparent 48%), ${color}`,
+    );
+    const face = document.createElement("img");
+    face.className = artClass;
+    face.src = DOG_TOKEN_SRC;
+    face.alt = "";
+    face.setAttribute("aria-hidden", "true");
+    container.appendChild(face);
+    return;
+  }
+
+  const art =
+    category === "weapon"
+      ? WEAPON_CARD_ART[id]
+      : category === "room"
+        ? ROOM_CARD_ART[id]
+        : null;
+  if (!art) return;
+
+  // Painted photo fills the card; keep a dark fallback under the image layer.
+  container.style.setProperty("--card-face", "#1a1520");
+  const img = document.createElement("img");
+  img.className = artClass;
+  img.src = art;
+  img.alt = "";
+  img.setAttribute("aria-hidden", "true");
+  container.appendChild(img);
+}
+
 function buildAccuseCardButton({ id, category, selectedId, onSelect }) {
   const button = document.createElement("button");
   button.type = "button";
@@ -1024,29 +1079,7 @@ function buildAccuseCardButton({ id, category, selectedId, onSelect }) {
   button.setAttribute("role", "option");
   button.setAttribute("aria-selected", selectedId === id ? "true" : "false");
   if (selectedId === id) button.classList.add("is-selected");
-
-  if (category === "suspect") {
-    const color = TOKEN_STYLE[id]?.color || "#444";
-    button.style.setProperty("--card-accent", color);
-    button.style.setProperty(
-      "--card-face",
-      `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.28), transparent 48%), ${color}`,
-    );
-    const face = document.createElement("img");
-    face.src = DOG_TOKEN_SRC;
-    face.alt = "";
-    face.setAttribute("aria-hidden", "true");
-    face.style.width = "58px";
-    face.style.height = "58px";
-    face.style.objectFit = "contain";
-    face.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.45))";
-    button.appendChild(face);
-  } else if (category === "room") {
-    const art = ROOM_CARD_ART[id];
-    if (art) button.style.setProperty("--card-face", `url("${art}")`);
-  } else {
-    button.style.setProperty("--card-face", "linear-gradient(145deg, #4b5563, #111827)");
-  }
+  appendCardArt(button, { id, category });
 
   const label = document.createElement("span");
   label.className = "accuse-card__label";
@@ -1288,14 +1321,21 @@ $("dialog-box-close").addEventListener("click", () => privateMessageDialog.close
 /** Shows this player's own cards, grouped by category. */
 function renderHand(hand) {
   const order = ["suspect", "weapon", "room"];
-  const sorted = [...hand].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
+  const sorted = [...(hand || [])].sort(
+    (a, b) => order.indexOf(a.category) - order.indexOf(b.category),
+  );
   const list = $("hand-list");
+  if (!list) return;
   list.replaceChildren();
   for (const card of sorted) {
     const li = document.createElement("li");
     li.className = `card card--${card.category}`;
-    li.textContent = cardName(card);
-    li.title = card.category;
+    li.title = `${cardName(card)} (${card.category})`;
+    appendCardArt(li, { id: card.id, category: card.category });
+    const label = document.createElement("span");
+    label.className = "card__label";
+    label.textContent = cardName(card);
+    li.appendChild(label);
     list.appendChild(li);
   }
 }
