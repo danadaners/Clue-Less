@@ -412,11 +412,10 @@
       padding: 0 12px;
     }
 
-    /* Match .game-stage columns so ID sits over the token strip and
-       status/tools sit over the right side of the board + cards. */
+    /* Game ID over tokens, turn status mid-left, tools on the right. */
     .game-hud {
       display: grid;
-      grid-template-columns: 132px minmax(0, 1fr) 132px;
+      grid-template-columns: 132px minmax(0, 1fr) auto;
       column-gap: 12px;
       align-items: end;
       margin: 0 0 10px;
@@ -453,26 +452,40 @@
       font-size: 1.05rem;
     }
 
+    .game-hud__center {
+      grid-column: 2;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      min-width: 0;
+      padding-left: 8px;
+    }
+
+    .game-hud__center #turn-status {
+      margin: 0;
+      text-align: left;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #eef4fc;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .game-hud__center #turn-status.is-mine {
+      color: #9dffb0;
+      text-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.45),
+        0 0 10px rgba(80, 220, 120, 0.35);
+    }
+
     .game-hud__right {
-      grid-column: 2 / 4;
+      grid-column: 3;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
       gap: 10px 12px;
       min-width: 0;
-      width: 100%;
-    }
-
-    .game-hud__right #turn-status {
-      margin: 0;
-      text-align: right;
-      font-size: 0.95rem;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      color: #eef4fc;
-      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
-      white-space: nowrap;
     }
 
     .game-tools {
@@ -531,6 +544,15 @@
         0 2px 6px rgba(8, 14, 28, 0.28);
     }
 
+    #open-suggestion.btn {
+      --tool-face: #d7e8f6;
+      --tool-edge: #1e3a5f;
+      --tool-ink: #15233f;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.42), transparent 42%),
+        linear-gradient(180deg, #eef6fc 0%, var(--tool-face) 48%, #b7cfe4 100%);
+    }
+
     #open-accusation.btn {
       --tool-face: #f3d7c2;
       --tool-edge: #5a2418;
@@ -538,6 +560,10 @@
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.38), transparent 42%),
         linear-gradient(180deg, #ffe8d8 0%, var(--tool-face) 48%, #e0b089 100%);
+    }
+
+    .game-tools .btn[hidden] {
+      display: none !important;
     }
 
     .game-stage {
@@ -715,9 +741,75 @@
         0 0 32px rgba(255, 170, 0, 0.85);
     }
 
+    /* Secret-passage destinations get a distinct blue glow. */
+    .board-cell--legal.board-cell--secret-legal {
+      outline-color: #3ecbff;
+      box-shadow:
+        inset 0 0 0 4px #d7f7ff,
+        inset 0 0 0 999px rgba(40, 180, 255, 0.42),
+        0 0 0 4px rgba(90, 220, 255, 0.95),
+        0 0 34px rgba(40, 190, 255, 0.95),
+        0 0 56px rgba(30, 140, 255, 0.55);
+      animation: secret-pulse 1.15s ease-in-out infinite;
+    }
+
+    .board-cell--legal.board-cell--secret-legal:hover,
+    .board-cell--legal.board-cell--secret-legal:focus-visible {
+      outline-color: #7ae7ff;
+      box-shadow:
+        inset 0 0 0 4px #effcff,
+        inset 0 0 0 999px rgba(70, 200, 255, 0.5),
+        0 0 0 5px rgba(150, 235, 255, 1),
+        0 0 40px rgba(60, 210, 255, 1),
+        0 0 64px rgba(40, 160, 255, 0.7);
+    }
+
+    .board-cell--legal.board-cell--selected {
+      outline-color: #fff36a;
+      box-shadow:
+        inset 0 0 0 4px #fff8c8,
+        inset 0 0 0 999px rgba(255, 210, 40, 0.42),
+        0 0 0 5px #ffe566,
+        0 0 28px rgba(255, 220, 80, 0.9);
+      animation: none;
+      filter: brightness(1.12);
+    }
+
+    .board-cell--legal.board-cell--secret-legal.board-cell--selected {
+      outline-color: #b8f4ff;
+      box-shadow:
+        inset 0 0 0 4px #eefcff,
+        inset 0 0 0 999px rgba(60, 200, 255, 0.48),
+        0 0 0 5px #7ae7ff,
+        0 0 36px rgba(70, 210, 255, 1),
+        0 0 60px rgba(40, 160, 255, 0.75);
+      animation: none;
+    }
+
     @keyframes legal-pulse {
       0%, 100% { filter: brightness(1.05); }
       50% { filter: brightness(1.22); }
+    }
+
+    @keyframes secret-pulse {
+      0%, 100% {
+        filter: brightness(1.08);
+        box-shadow:
+          inset 0 0 0 4px #d7f7ff,
+          inset 0 0 0 999px rgba(40, 180, 255, 0.42),
+          0 0 0 4px rgba(90, 220, 255, 0.95),
+          0 0 28px rgba(40, 190, 255, 0.85),
+          0 0 48px rgba(30, 140, 255, 0.45);
+      }
+      50% {
+        filter: brightness(1.22);
+        box-shadow:
+          inset 0 0 0 4px #effcff,
+          inset 0 0 0 999px rgba(70, 200, 255, 0.52),
+          0 0 0 5px rgba(150, 235, 255, 1),
+          0 0 40px rgba(60, 210, 255, 1),
+          0 0 68px rgba(40, 160, 255, 0.7);
+      }
     }
 
     .room-plaque {
@@ -1354,13 +1446,14 @@
     }
 
     @media (max-width: 1100px) {
-      .game-hud,
-      .game-stage {
-        grid-template-columns: 112px minmax(0, 1fr) 112px;
+      .game-hud {
+        grid-template-columns: 112px minmax(0, 1fr) auto;
         column-gap: 10px;
       }
 
       .game-stage {
+        grid-template-columns: 112px minmax(0, 1fr) 112px;
+        column-gap: 10px;
         row-gap: 20px;
       }
 
@@ -1384,6 +1477,7 @@
       }
 
       .game-hud__left,
+      .game-hud__center,
       .game-hud__right {
         grid-column: auto;
         width: 100%;
@@ -1397,13 +1491,16 @@
         font-size: 1rem;
       }
 
-      .game-hud__right {
-        justify-content: space-between;
+      .game-hud__center {
+        padding-left: 0;
       }
 
-      .game-hud__right #turn-status {
-        text-align: left;
+      .game-hud__center #turn-status {
         white-space: normal;
+      }
+
+      .game-hud__right {
+        justify-content: flex-start;
       }
 
       .game-stage {
@@ -1452,9 +1549,7 @@
     }
 
     #display-name,
-    #game-id,
-    .suggest-panel select,
-    #disproof-select {
+    #game-id {
       background: var(--panel-cream);
       color: var(--panel-ink);
       border: 1px solid color-mix(in srgb, var(--classic-blue) 55%, #081018);
@@ -1522,22 +1617,66 @@
       min-height: 1.2em;
     }
 
-    .suggest-panel {
-      margin-top: 16px;
-      padding: 12px;
-      border: 1px solid rgba(220, 232, 248, 0.22);
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--panel-cream) 92%, #fff);
-      color: var(--panel-ink);
+    .pending-move-hint {
+      margin: 8px 0 0;
+      color: #dce8f8;
+      font-weight: 700;
     }
 
-    .suggest-panel h3 {
-      color: var(--panel-ink);
+    .disproof-dialog,
+    .confirm-dialog {
+      width: min(720px, 94vw);
+      padding: 0;
+      border: 4px solid #1a120a;
+      border-radius: 12px;
+      background:
+        radial-gradient(ellipse at 30% 10%, rgba(180, 140, 90, 0.35), transparent 50%),
+        linear-gradient(165deg, #3a2a1a 0%, #1a120a 55%, #120e0a 100%);
+      color: #f6e7c4;
+      box-shadow:
+        inset 0 0 0 2px #e2c57a,
+        inset 0 0 0 6px #3a2a1a,
+        0 18px 40px rgba(0, 0, 0, 0.45);
     }
 
-    .suggest-panel select {
-      margin: 4px;
-      padding: 6px;
+    .disproof-dialog::backdrop,
+    .confirm-dialog::backdrop {
+      background: rgba(12, 10, 8, 0.72);
+    }
+
+    .disproof-dialog__body,
+    .confirm-dialog__body {
+      padding: 18px 18px 20px;
+    }
+
+    .disproof-dialog__header h3,
+    .confirm-dialog__body h3 {
+      margin: 0 0 10px;
+      font-size: 1.25rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f6e7c4;
+    }
+
+    #disproof-text,
+    .confirm-dialog__body p {
+      margin: 0 0 14px;
+      color: #ffe8c2;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .confirm-dialog__summary {
+      color: #ffe7a8 !important;
+      font-size: 1.02rem;
+    }
+
+    #disproof-error,
+    #suggest-error {
+      min-height: 1.2em;
+      text-align: center;
+      color: #ffb4a8;
+      font-weight: 700;
     }
   </style>
 </head>
@@ -1550,10 +1689,52 @@
     <p id="dialog-box-message"></p>
     <button type="button" id="dialog-box-close" class="btn">Close</button>
   </dialog>
-  <dialog id="disproof-overlay">
-    <p id="disproof-text"> PLAYER is has made the suggestion SUGGESTION. Choose a card to reveal to disprove their suggestion.</p>
-    <select id="disproof-select"></select>
-    <button id="disproof-submit" disabled="true">Disprove</button>
+  <dialog id="disproof-overlay" class="disproof-dialog">
+    <div class="disproof-dialog__body">
+      <div class="disproof-dialog__header">
+        <h3>Disprove suggestion</h3>
+      </div>
+      <p id="disproof-text">Choose a card to reveal.</p>
+      <div id="disproof-cards" class="accuse-card-row" role="listbox" aria-label="Matching cards"></div>
+      <p id="disproof-error" role="alert"></p>
+      <div class="accuse-dialog__actions">
+        <button type="button" id="disproof-submit" class="btn btn--primary" disabled>Reveal card</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="suggest-dialog" class="accuse-dialog">
+    <div class="accuse-dialog__body">
+      <div class="accuse-dialog__header">
+        <h3>Make a suggestion</h3>
+        <button type="button" id="close-suggestion" class="btn">Close</button>
+      </div>
+      <p class="accuse-dialog__warning">Room is fixed to your current location: <strong id="suggest-room-label">—</strong></p>
+      <section class="accuse-section">
+        <h4>Suspect</h4>
+        <div id="suggest-suspects" class="accuse-card-row" role="listbox" aria-label="Suspect"></div>
+      </section>
+      <section class="accuse-section">
+        <h4>Weapon</h4>
+        <div id="suggest-weapons" class="accuse-card-row" role="listbox" aria-label="Weapon"></div>
+      </section>
+      <p id="suggest-error" role="alert"></p>
+      <div class="accuse-dialog__actions">
+        <button type="button" id="suggest-btn" class="btn btn--primary">Suggest</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="accuse-confirm-dialog" class="confirm-dialog">
+    <div class="confirm-dialog__body">
+      <h3>Confirm accusation</h3>
+      <p>Are you sure? An incorrect accusation permanently eliminates you from active play. This cannot be undone.</p>
+      <p id="accuse-confirm-summary" class="confirm-dialog__summary"></p>
+      <div class="accuse-dialog__actions">
+        <button type="button" id="accuse-confirm-back" class="btn">Go Back</button>
+        <button type="button" id="accuse-confirm-submit" class="btn btn--primary">Confirm</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="action-log-dialog" class="panel-dialog">
@@ -1655,9 +1836,12 @@
       <div class="game-hud__left">
         <h2 class="game-hud__id">Game <span id="game-view-id"></span></h2>
       </div>
-      <div class="game-hud__right">
+      <div class="game-hud__center">
         <p id="turn-status"></p>
+      </div>
+      <div class="game-hud__right">
         <div class="game-tools">
+          <button type="button" id="open-suggestion" class="btn" hidden>Suggestion</button>
           <button type="button" id="open-action-log" class="btn">Action log</button>
           <button type="button" id="open-checklist" class="btn">Clue sheet</button>
           <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
@@ -1684,13 +1868,8 @@
     </div>
     <div id="turn-actions" hidden>
       <div id="move-actions"></div>
+      <p id="pending-move-hint" class="pending-move-hint" hidden></p>
       <button id="end-turn-btn" class="btn btn--primary" hidden>End Turn</button>
-      <div id="suggest-panel" class="suggest-panel" hidden>
-        <h3>Make a suggestion</h3>
-        <select id="suggest-suspect" aria-label="Suspect"></select>
-        <select id="suggest-weapon" aria-label="Weapon"></select>
-        <button id="suggest-btn" class="btn">Make Suggestion</button>
-      </div>
       <p id="game-action-error" class="error" role="alert"></p>
     </div>
   </section>

@@ -54,20 +54,26 @@ const checklistDialog = $("checklist-dialog");
 const checklistBody = $("checklist-body");
 const tokenStrip = $("token-strip");
 
-// Suggestion fields
-const suggestPanel = $("suggest-panel");
+// Suggestion / disproof / accusation
+const openSuggestionBtn = $("open-suggestion");
+const suggestDialog = $("suggest-dialog");
 const suggestBtn = $("suggest-btn");
+const suggestError = $("suggest-error");
+const suggestRoomLabel = $("suggest-room-label");
 const disproofOverlay = $("disproof-overlay");
+const disproofCards = $("disproof-cards");
 const disproofSubmit = $("disproof-submit");
-
-// Accusation and game over
+const disproofError = $("disproof-error");
 const accuseDialog = $("accuse-dialog");
+const accuseConfirmDialog = $("accuse-confirm-dialog");
 const openAccusationBtn = $("open-accusation");
 const accuseBtn = $("accuse-btn");
 const accuseError = $("accuse-error");
+const accuseConfirmSummary = $("accuse-confirm-summary");
 const gameResult = $("game-result");
 const eliminationNote = $("elimination-note");
 const pauseBanner = $("pause-banner");
+const pendingMoveHint = $("pending-move-hint");
 
 const WEAPON_IDS = ["knife", "candlestick", "revolver", "rope", "lead_pipe", "wrench"];
 const ROOM_IDS = [
@@ -175,6 +181,12 @@ let characterPositions = [];
 let legalMoves = [];
 let actionLog = [];
 let accuseSelection = { suspectId: "", weaponId: "", roomId: "" };
+let suggestSelection = { suspectId: "", weaponId: "" };
+/** Client-side destination choice; committed only on End Turn / Suggestion submit. */
+let pendingMove = null;
+let serverCanEndTurn = false;
+let serverCanSuggest = false;
+let disproofSelectionId = "";
 /** Suppress reconnect attempts after an intentional tab-close disconnect signal. */
 let intentionalUnload = false;
 
@@ -691,26 +703,29 @@ function renderBoard() {
     const move = legalByDestination.get(cell.locationId);
     if (move && !gameOver) {
       el.classList.add("board-cell--legal");
+      if (move.moveType === "secret_passage") {
+        el.classList.add("board-cell--secret-legal");
+      }
+      const selected =
+        pendingMove &&
+        pendingMove.moveType === move.moveType &&
+        pendingMove.destinationId === move.destinationId;
+      if (selected) el.classList.add("board-cell--selected");
       el.tabIndex = 0;
       el.title = gamePaused
         ? `Legal move to ${locationLabel(cell.locationId)} (game paused)`
-        : `Double-click or double-tap to move to ${locationLabel(cell.locationId)}`;
+        : move.moveType === "secret_passage"
+          ? `Select secret passage to ${locationLabel(cell.locationId)}`
+          : `Select ${locationLabel(cell.locationId)} (locks in on End Turn)`;
       if (!gamePaused) {
-        el.addEventListener("dblclick", (event) => {
+        el.addEventListener("click", (event) => {
           event.preventDefault();
-          sendMove(move);
+          selectPendingMove(move);
         });
-        // Mobile: two quick taps count as a move confirmation.
-        let lastTapAt = 0;
-        el.addEventListener("pointerup", (event) => {
-          if (event.pointerType === "mouse") return;
-          const now = Date.now();
-          if (now - lastTapAt < 420) {
-            lastTapAt = 0;
-            sendMove(move);
-          } else {
-            lastTapAt = now;
-          }
+        el.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          selectPendingMove(move);
         });
       }
     }
@@ -944,51 +959,153 @@ function playerLabel(playerId) {
 }
 
 function renderTurnStatus() {
+  if (!turnStatus) return;
+  turnStatus.classList.remove("is-mine");
   if (gameOver || !activePlayerId) {
     turnStatus.textContent = "";
     renderTokenStrip(gamePlayers);
-    syncAccusationButton();
+    syncActionButtons();
     return;
   }
   if (gamePaused) {
     turnStatus.textContent = "Game paused";
     renderTokenStrip(gamePlayers);
-    syncAccusationButton();
+    syncActionButtons();
     return;
   }
   const mine = activePlayerId === myPlayerId;
   const who = mine ? "Your turn" : `${playerLabel(activePlayerId)}'s turn`;
   turnStatus.textContent = `${who} (${turnPhase || "—"})`;
+  if (mine) turnStatus.classList.add("is-mine");
   renderTokenStrip(gamePlayers);
-  syncAccusationButton();
+  syncActionButtons();
 }
 
-function syncAccusationButton() {
-  if (!openAccusationBtn) return;
+function pendingMoveEntersRoom() {
+  if (!pendingMove) return false;
+  if (pendingMove.moveType === "stay") return true;
+  return String(pendingMove.destinationId || "").startsWith("room:");
+}
+
+function suggestionRoomId() {
+  if (pendingMoveEntersRoom() && pendingMove.destinationId) {
+    return String(pendingMove.destinationId).replace(/^room:/, "");
+  }
+  if (pendingMove?.moveType === "stay") {
+    const me = gamePlayers.find((p) => p.id === myPlayerId);
+    const pos = characterPositions.find((p) => p.characterId === me?.characterId);
+    return pos?.locationId?.startsWith("room:")
+      ? pos.locationId.replace(/^room:/, "")
+      : null;
+  }
+  const me = gamePlayers.find((p) => p.id === myPlayerId);
+  const pos = characterPositions.find((p) => p.characterId === me?.characterId);
+  return pos?.locationId?.startsWith("room:")
+    ? pos.locationId.replace(/^room:/, "")
+    : null;
+}
+
+function syncActionButtons() {
   const mine = activePlayerId === myPlayerId;
-  const canAccuse =
-    Boolean(mine) &&
-    !gameOver &&
-    !gamePaused &&
-    turnPhase !== "awaiting_disproval" &&
-    !eliminatedPlayerIds.includes(myPlayerId);
-  openAccusationBtn.hidden = !canAccuse;
-  if (!canAccuse && accuseDialog?.open) accuseDialog.close();
+  const alive = Boolean(mine) && !gameOver && !gamePaused && !eliminatedPlayerIds.includes(myPlayerId);
+
+  if (openAccusationBtn) {
+    const canAccuse = alive && turnPhase !== "awaiting_disproval";
+    openAccusationBtn.hidden = !canAccuse;
+    if (!canAccuse && accuseDialog?.open) accuseDialog.close();
+    if (!canAccuse && accuseConfirmDialog?.open) accuseConfirmDialog.close();
+  }
+
+  if (openSuggestionBtn) {
+    const canSuggest =
+      alive &&
+      turnPhase !== "awaiting_disproval" &&
+      (serverCanSuggest || (turnPhase === "awaiting_move" && pendingMoveEntersRoom()));
+    openSuggestionBtn.hidden = !canSuggest;
+    if (!canSuggest && suggestDialog?.open) suggestDialog.close();
+  }
+}
+
+function selectPendingMove(move) {
+  if (gamePaused || gameOver || activePlayerId !== myPlayerId) return;
+  if (turnPhase !== "awaiting_move") return;
+  pendingMove = {
+    moveType: move.moveType,
+    destinationId: move.destinationId,
+  };
+  syncMoveChrome();
+  renderBoard();
+}
+
+function clearPendingMove() {
+  pendingMove = null;
+  if (pendingMoveHint) {
+    pendingMoveHint.hidden = true;
+    pendingMoveHint.textContent = "";
+  }
+}
+
+function syncMoveChrome() {
+  const mine = activePlayerId === myPlayerId;
+  if (!mine || gameOver || gamePaused) {
+    endTurnBtn.hidden = true;
+    if (pendingMoveHint) pendingMoveHint.hidden = true;
+    syncActionButtons();
+    return;
+  }
+
+  const canEnd =
+    serverCanEndTurn ||
+    (turnPhase === "awaiting_move" && Boolean(pendingMove));
+  endTurnBtn.hidden = !canEnd;
+
+  if (pendingMoveHint) {
+    if (pendingMove && turnPhase === "awaiting_move") {
+      const label =
+        pendingMove.moveType === "stay"
+          ? "Stay in room"
+          : locationLabel(pendingMove.destinationId);
+      pendingMoveHint.hidden = false;
+      pendingMoveHint.textContent = `Selected: ${label}. Click another highlight to change, or End Turn to lock it in.`;
+    } else {
+      pendingMoveHint.hidden = true;
+      pendingMoveHint.textContent = "";
+    }
+  }
+  syncActionButtons();
 }
 
 function clearMoveUi() {
   moveActions.replaceChildren();
   endTurnBtn.hidden = true;
-  suggestPanel.hidden = true;
   turnActions.hidden = true;
   gameActionError.textContent = "";
   legalMoves = [];
-  syncAccusationButton();
+  clearPendingMove();
+  serverCanEndTurn = false;
+  serverCanSuggest = false;
+  syncActionButtons();
   if (boardGrid) renderBoard();
 }
 
 function renderMoveUi({ legalMoves: moves = [], canEndTurn = false, canSuggest = false } = {}) {
   legalMoves = moves;
+  serverCanEndTurn = Boolean(canEndTurn);
+  serverCanSuggest = Boolean(canSuggest);
+
+  // Drop a stale selection if the server no longer offers that destination.
+  if (pendingMove && turnPhase === "awaiting_move") {
+    const stillLegal = legalMoves.some((m) =>
+      pendingMove.moveType === "stay"
+        ? m.moveType === "stay"
+        : m.moveType === pendingMove.moveType &&
+          m.destinationId === pendingMove.destinationId,
+    );
+    if (!stillLegal) clearPendingMove();
+  } else if (turnPhase !== "awaiting_move") {
+    clearPendingMove();
+  }
+
   renderBoard();
 
   const mine = activePlayerId === myPlayerId;
@@ -1001,29 +1118,19 @@ function renderMoveUi({ legalMoves: moves = [], canEndTurn = false, canSuggest =
   gameActionError.textContent = "";
   moveActions.replaceChildren();
 
-  // Destinations are chosen on the board (double-click / double-tap).
-  // Keep only "Stay in room" when suggestion-moved, since it has no board square.
+  // Stay has no board square — keep an explicit button, still as a pending choice.
   for (const move of legalMoves) {
     if (move.moveType !== "stay") continue;
     const button = document.createElement("button");
     button.className = "btn";
     button.textContent = "Stay in room";
-    button.addEventListener("click", () => sendMove(move));
+    if (pendingMove?.moveType === "stay") button.classList.add("btn--primary");
+    button.addEventListener("click", () => selectPendingMove(move));
     moveActions.appendChild(button);
   }
 
-  suggestPanel.hidden = !canSuggest;
-  endTurnBtn.hidden = !canEndTurn;
-  syncAccusationButton();
+  syncMoveChrome();
 }
-
-function fillSelect(select, ids, label) {
-  select.replaceChildren(new Option(`${label}…`, ""));
-  for (const id of ids) select.appendChild(new Option(cardName({ id }), id));
-}
-
-fillSelect($("suggest-suspect"), Object.keys(CHARACTER_NAMES), "Suspect");
-fillSelect($("suggest-weapon"), WEAPON_IDS, "Weapon");
 
 function appendCardArt(container, { id, category }) {
   const artClass = container.classList.contains("accuse-card")
@@ -1129,12 +1236,145 @@ function renderAccusationPicker() {
   );
 }
 
+function renderSuggestionPicker() {
+  const suspectRow = $("suggest-suspects");
+  const weaponRow = $("suggest-weapons");
+  if (!suspectRow || !weaponRow) return;
+
+  suspectRow.replaceChildren(
+    ...Object.keys(CHARACTER_NAMES).map((id) =>
+      buildAccuseCardButton({
+        id,
+        category: "suspect",
+        selectedId: suggestSelection.suspectId,
+        onSelect: (next) => {
+          suggestSelection.suspectId = next;
+          renderSuggestionPicker();
+        },
+      }),
+    ),
+  );
+  weaponRow.replaceChildren(
+    ...WEAPON_IDS.map((id) =>
+      buildAccuseCardButton({
+        id,
+        category: "weapon",
+        selectedId: suggestSelection.weaponId,
+        onSelect: (next) => {
+          suggestSelection.weaponId = next;
+          renderSuggestionPicker();
+        },
+      }),
+    ),
+  );
+}
+
+function openSuggestionDialog() {
+  const roomId = suggestionRoomId();
+  if (!roomId && !serverCanSuggest) {
+    gameActionError.textContent = "Select a room destination first.";
+    return;
+  }
+  suggestSelection = { suspectId: "", weaponId: "" };
+  if (suggestError) suggestError.textContent = "";
+  if (suggestRoomLabel) {
+    suggestRoomLabel.textContent = roomId ? cardName({ id: roomId }) : "current room";
+  }
+  renderSuggestionPicker();
+  suggestDialog.showModal();
+}
+
 function openAccusationDialog() {
   accuseSelection = { suspectId: "", weaponId: "", roomId: "" };
   if (accuseError) accuseError.textContent = "";
   renderAccusationPicker();
   accuseDialog.showModal();
 }
+
+function emitMove(move) {
+  return new Promise((resolve) => {
+    gameActionError.textContent = "";
+    const payload = {
+      moveType: move.moveType,
+      expectedVersion: stateVersion,
+    };
+    if (move.destinationId) payload.destinationId = move.destinationId;
+    socket.emit(CLIENT.MOVE_PLAYER, payload, (res) => {
+      if (!res || !res.ok) {
+        gameActionError.textContent = res?.error || "Could not move.";
+        resolve(false);
+        return;
+      }
+      if (res.turnPhase) turnPhase = res.turnPhase;
+      if (res.stateVersion !== undefined) stateVersion = res.stateVersion;
+      console.log("Client: move accepted", res);
+      resolve(true);
+    });
+  });
+}
+
+function emitEndTurn() {
+  return new Promise((resolve) => {
+    gameActionError.textContent = "";
+    socket.emit(CLIENT.END_TURN, { expectedVersion: stateVersion }, (res) => {
+      if (!res || !res.ok) {
+        gameActionError.textContent = res?.error || "Could not end turn.";
+        resolve(false);
+        return;
+      }
+      console.log("Client: end turn accepted", res);
+      resolve(true);
+    });
+  });
+}
+
+async function commitPendingMoveIfNeeded() {
+  if (!pendingMove || turnPhase !== "awaiting_move") return true;
+  const move = pendingMove;
+  const ok = await emitMove(move);
+  if (ok) {
+    clearPendingMove();
+    // Keep highlights cleared until the next private view update arrives.
+    legalMoves = [];
+    renderBoard();
+  }
+  return ok;
+}
+
+function showDisproofOverlay({ text, matchingCardIds = [], resetSelection = true } = {}) {
+  if (disproofError) disproofError.textContent = "";
+  if (resetSelection) disproofSelectionId = "";
+  $("disproof-text").textContent = text;
+  if (disproofCards) {
+    disproofCards.replaceChildren(
+      ...matchingCardIds.map((id) => {
+        const category = CHARACTER_NAMES[id]
+          ? "suspect"
+          : WEAPON_IDS.includes(id)
+            ? "weapon"
+            : "room";
+        return buildAccuseCardButton({
+          id,
+          category,
+          selectedId: disproofSelectionId,
+          onSelect: (next) => {
+            disproofSelectionId = next;
+            showDisproofOverlay({
+              text,
+              matchingCardIds,
+              resetSelection: false,
+            });
+          },
+        });
+      }),
+    );
+  }
+  disproofSubmit.disabled = !disproofSelectionId;
+  if (!disproofOverlay.open) disproofOverlay.showModal();
+}
+
+openSuggestionBtn?.addEventListener("click", () => openSuggestionDialog());
+$("close-suggestion")?.addEventListener("click", () => suggestDialog.close());
 
 openAccusationBtn?.addEventListener("click", () => openAccusationDialog());
 $("close-accusation")?.addEventListener("click", () => accuseDialog.close());
@@ -1146,48 +1386,70 @@ accuseBtn.addEventListener("click", () => {
     return;
   }
   if (accuseError) accuseError.textContent = "";
+  if (accuseConfirmSummary) {
+    accuseConfirmSummary.textContent = describeSolution({ suspectId, weaponId, roomId });
+  }
+  accuseConfirmDialog.showModal();
+});
+
+$("accuse-confirm-back")?.addEventListener("click", () => accuseConfirmDialog.close());
+$("accuse-confirm-submit")?.addEventListener("click", () => {
+  const { suspectId, weaponId, roomId } = accuseSelection;
   gameActionError.textContent = "";
   socket.emit(CLIENT.MAKE_ACCUSATION, { suspectId, weaponId, roomId }, (res) => {
     if (!res || !res.ok) {
       const message = res?.error || "Could not make the accusation.";
       if (accuseError) accuseError.textContent = message;
       gameActionError.textContent = message;
+      accuseConfirmDialog.close();
       return;
     }
+    accuseConfirmDialog.close();
     accuseDialog.close();
   });
 });
 
-suggestBtn.addEventListener("click", () => {
-  const suspectId = $("suggest-suspect").value;
-  const weaponId = $("suggest-weapon").value;
+suggestBtn.addEventListener("click", async () => {
+  const { suspectId, weaponId } = suggestSelection;
   if (!suspectId || !weaponId) {
-    gameActionError.textContent = "Choose a suspect and a weapon.";
+    if (suggestError) suggestError.textContent = "Choose a suspect and a weapon.";
     return;
   }
+  if (suggestError) suggestError.textContent = "";
   gameActionError.textContent = "";
+
+  const moved = await commitPendingMoveIfNeeded();
+  if (!moved) return;
+
   socket.emit(CLIENT.MAKE_SUGGESTION, { suspectId, weaponId }, (res) => {
     if (!res || !res.ok) {
-      gameActionError.textContent = res?.error || "Could not make the suggestion.";
+      const message = res?.error || "Could not make the suggestion.";
+      if (suggestError) suggestError.textContent = message;
+      gameActionError.textContent = message;
+      return;
     }
+    suggestDialog.close();
   });
 });
 
 disproofSubmit.addEventListener("click", () => {
-  const cardId = $("disproof-select").value;
-  if (!cardId) {
-    gameActionError.textContent = "Choose a card.";
+  if (!disproofSelectionId) {
+    if (disproofError) disproofError.textContent = "Choose a card.";
     return;
   }
+  if (disproofError) disproofError.textContent = "";
   gameActionError.textContent = "";
 
-  socket.emit(CLIENT.SUBMIT_DISPROVAL, { cardId }, (res) => {
+  socket.emit(CLIENT.SUBMIT_DISPROVAL, { cardId: disproofSelectionId }, (res) => {
     if (!res || !res.ok) {
-      gameActionError.textContent = res?.error || "Could not submit the disproof.";
+      const message = res?.error || "Could not submit the disproof.";
+      if (disproofError) disproofError.textContent = message;
+      gameActionError.textContent = message;
       return;
     }
     disproofOverlay.close();
     disproofSubmit.disabled = true;
+    disproofSelectionId = "";
   });
 });
 
@@ -1209,33 +1471,10 @@ function showGameOver({ title, detail, win = false }) {
   renderGamePlayers(gamePlayers);
 }
 
-function sendMove(move) {
-  gameActionError.textContent = "";
-  const payload = {
-    moveType: move.moveType,
-    expectedVersion: stateVersion,
-  };
-  if (move.destinationId) {
-    payload.destinationId = move.destinationId;
-  }
-  socket.emit(CLIENT.MOVE_PLAYER, payload, (res) => {
-    if (!res || !res.ok) {
-      gameActionError.textContent = res?.error || "Could not move.";
-      return;
-    }
-    console.log("Client: move accepted", res);
-  });
-}
-
-endTurnBtn.addEventListener("click", () => {
-  gameActionError.textContent = "";
-  socket.emit(CLIENT.END_TURN, { expectedVersion: stateVersion }, (res) => {
-    if (!res || !res.ok) {
-      gameActionError.textContent = res?.error || "Could not end turn.";
-      return;
-    }
-    console.log("Client: end turn accepted", res);
-  });
+endTurnBtn.addEventListener("click", async () => {
+  const moved = await commitPendingMoveIfNeeded();
+  if (!moved) return;
+  await emitEndTurn();
 });
 
 function applyPublicState(payload) {
@@ -1281,18 +1520,15 @@ function applyStateSnapshot(payload) {
   renderHand(payload.hand || []);
   applyPublicState(payload);
   if (payload.pendingDisproval) {
-    const list = $("disproof-select");
-    list.replaceChildren();
-    for (const card of payload.pendingDisproval.matchingCardIds || []) {
-      list.add(new Option(cardName({ id: card }), card));
-    }
-    const { suspectId, weaponId, roomId, suggesterId } = payload.pendingDisproval;
-    $("disproof-text").textContent =
-      `${playerLabel(suggesterId)} made the suggestion: ` +
-      `${describeSolution({ suspectId, weaponId, roomId })}. ` +
-      "Select a card to disprove their suggestion.";
-    disproofOverlay.show();
-    disproofSubmit.disabled = false;
+    const { suspectId, weaponId, roomId, suggesterId, matchingCardIds } =
+      payload.pendingDisproval;
+    showDisproofOverlay({
+      text:
+        `${playerLabel(suggesterId)} made the suggestion: ` +
+        `${describeSolution({ suspectId, weaponId, roomId })}. ` +
+        "Select one of your matching cards to reveal.",
+      matchingCardIds: matchingCardIds || [],
+    });
   }
   if (!gamePaused && payload.activePlayerId === myPlayerId) {
     renderMoveUi({
@@ -1556,21 +1792,18 @@ socket.on(PRIVATE.PLAYER_VIEW_UPDATE, (payload) => {
 
 socket.on(PRIVATE.DISPROVAL_REQUEST, (payload) => {
   console.log("Client: disproval_request", payload);
-  const list = $("disproof-select");
-  list.replaceChildren();
-  for (const card of payload.matchingCardIds || []) {
-    list.add(new Option(cardName({ id: card }), card));
-  }
-  const suspectId = payload.suspectId;
-  const weaponId = payload.weaponId;
-  const roomId = payload.roomId;
   const suggesterId = payload.suggesterId || payload.suggestorId;
-  $("disproof-text").textContent =
-    `${playerLabel(suggesterId)} made the suggestion: ` +
-    `${describeSolution({ suspectId, weaponId, roomId })}. ` +
-    "Select a card to disprove their suggestion.";
-  disproofOverlay.show();
-  disproofSubmit.disabled = false;
+  showDisproofOverlay({
+    text:
+      `${playerLabel(suggesterId)} made the suggestion: ` +
+      `${describeSolution({
+        suspectId: payload.suspectId,
+        weaponId: payload.weaponId,
+        roomId: payload.roomId,
+      })}. ` +
+      "Select one of your matching cards to reveal.",
+    matchingCardIds: payload.matchingCardIds || [],
+  });
 });
 
 socket.on(PUBLIC.DISPROVAL_PUBLIC, ({ suggesterId, disproverId }) => {
