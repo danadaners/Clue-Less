@@ -5,6 +5,14 @@ import { Server } from "socket.io";
 import { randomInt } from "crypto";
 import { CLIENT, PRIVATE, PUBLIC, ERROR_CODES } from "../shared/messages.js";
 import { admitPlayer } from "./session/admitPlayer.js";
+import {
+  bindResumeToken,
+  buildStateSnapshot,
+  clearGameSessions,
+  pauseForDisconnect,
+  resumePlayer,
+  unbindResumeToken,
+} from "./session/reconnect.js";
 import { SUSPECT_IDS } from "./game/catalog.js";
 import { Lobby } from "./game/Lobby.js";
 import {
@@ -20,7 +28,10 @@ import { createDeck, createSolution, dealCards } from "./game/cards.js";
 import { GAME_PHASE, TURN_PHASE } from "./game/turn.js";
 import { makeSuggestion, submitDisproval, makeAccusation } from "./game/suggestion.js";
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
+// Default 0.0.0.0 for deploy (Render). For local Windows port conflicts with
+// Cursor owning 127.0.0.1, override: $env:HOST="127.0.0.1"; npm start
+const HOST = process.env.HOST || "0.0.0.0";
 
 const app = express();
 const server = http.createServer(app);
@@ -33,13 +44,19 @@ app.use(
 );
 
 const games = new Map();
+/** resumeToken → { gameId, playerId } for UC-12 reconnection */
+const sessionsByToken = new Map();
 
 function gameList() {
-  return [...games.entries()].map(([gameId, game]) => ({
-    gameId,
-    host: game.players.get(game.hostId).displayName,
-    playerCount: game.players.size,
-  }));
+  return [...games.entries()].map(([gameId, game]) => {
+    const host =
+      game.players.get(game.hostId) ?? [...game.players.values()][0];
+    return {
+      gameId,
+      host: host?.displayName ?? "Unknown",
+      playerCount: game.players.size,
+    };
+  });
 }
 
 // Keeps the games list up to date
@@ -50,6 +67,9 @@ function broadcastGameList() {
 // Sends a PUBLIC.LOBBY_UPDATE to all players in a given gameId.
 function sendPlayers(gameId) {
   const game = games.get(gameId);
+  if (!game || game.started) {
+    return;
+  }
   const players = [...game.players.values()].map((player) => ({
     id: player.id,
     displayName: player.displayName,
@@ -65,8 +85,145 @@ function sendPlayers(gameId) {
 
 function sendMessageToPlayer(gameId, playerId, message) {
   const game = games.get(gameId);
+  const player = game?.players.get(playerId);
+  player?.socket?.emit(PRIVATE.MESSAGE, { message });
+}
+
+function clearSocketGame(socket) {
+  if (!socket) return;
+  const gameId = socket.data.gameId;
+  if (gameId) {
+    socket.leave(gameId);
+  }
+  delete socket.data.gameId;
+  delete socket.data.playerId;
+}
+
+/** Cancel an in-progress game (intentional leave, or reconnect grace expired). */
+function cancelInProgressGame(gameId, playerId, { reason = "left", displayName } = {}) {
+  const game = games.get(gameId);
+  if (!game) return { removed: false };
+
+  const name = displayName ?? game.players.get(playerId)?.displayName ?? "a player";
+  for (const p of game.players.values()) {
+    if (p.reconnectTimer) {
+      clearTimeout(p.reconnectTimer);
+      p.reconnectTimer = null;
+    }
+  }
+  clearGameSessions(sessionsByToken, game.players);
+  io.to(gameId).emit(PUBLIC.GAME_CANCELLED_DISCONNECT, {
+    gameId,
+    playerId,
+    displayName: name,
+    reason,
+  });
+  for (const p of game.players.values()) {
+    clearSocketGame(p.socket);
+  }
+  games.delete(gameId);
+  broadcastGameList();
+  console.log(`Server: game ${gameId} cancelled (${name} ${reason})`);
+  return { removed: true, cancelled: true };
+}
+
+/**
+ * Leave lobby or abandon an in-progress game.
+ * Lobby: remove this seat.
+ * In progress (intentional leave): cancel for everyone.
+ * Mid-game tab close uses handleInGameDisconnect instead (60s grace).
+ */
+function removePlayerFromGame(gameId, playerId, { reason = "left" } = {}) {
+  const game = games.get(gameId);
+  if (!game) {
+    return { removed: false };
+  }
+
   const player = game.players.get(playerId);
-  player.socket.emit(PRIVATE.MESSAGE, { message });
+  if (!player) {
+    return { removed: false };
+  }
+
+  const displayName = player.displayName;
+
+  if (game.started) {
+    return cancelInProgressGame(gameId, playerId, { reason, displayName });
+  }
+
+  unbindResumeToken(sessionsByToken, player.resumeToken);
+  if (player.reconnectTimer) {
+    clearTimeout(player.reconnectTimer);
+    player.reconnectTimer = null;
+  }
+  game.players.delete(playerId);
+  game.lobby.removePlayer(playerId);
+  clearSocketGame(player.socket);
+
+  if (game.players.size === 0) {
+    games.delete(gameId);
+    broadcastGameList();
+    console.log(`Server: lobby ${gameId} closed (empty after ${displayName} ${reason})`);
+    return { removed: true, closed: true };
+  }
+
+  if (game.hostId === playerId) {
+    const remainingIds = [...game.players.keys()];
+    game.lobby.reassignHost(remainingIds);
+    game.hostId = game.lobby.hostPlayerId;
+    console.log(`Server: host left ${gameId}; new host is ${game.hostId}`);
+  }
+
+  sendPlayers(gameId);
+  broadcastGameList();
+  console.log(`Server: ${displayName} ${reason} lobby ${gameId}`);
+  return { removed: true };
+}
+
+/** Mid-game disconnect: pause and give 60s to reconnect (UC-12). */
+function handleInGameDisconnect(gameId, playerId) {
+  const game = games.get(gameId);
+  if (!game?.started) return;
+  if (game.phase === GAME_PHASE.ENDED) return;
+
+  const player = game.players.get(playerId);
+  if (!player || player.connected === false) return;
+
+  const { deadline } = pauseForDisconnect(game, playerId, (expiredPlayerId) => {
+    const still = games.get(gameId);
+    if (!still?.started) return;
+    const seat = still.players.get(expiredPlayerId);
+    if (!seat || seat.connected) return;
+    cancelInProgressGame(gameId, expiredPlayerId, {
+      reason: "disconnected",
+      displayName: seat.displayName,
+    });
+  });
+
+  io.to(gameId).emit(PUBLIC.PLAYER_DISCONNECTED, {
+    gameId,
+    playerId,
+    displayName: player.displayName,
+    reconnectDeadline: deadline,
+  });
+  broadcastGameState(gameId, {
+    paused: true,
+    disconnectDeadline: deadline,
+    lastAction: { kind: "disconnect", playerId, displayName: player.displayName },
+  });
+  console.log(
+    `Server: ${player.displayName} disconnected from ${gameId}; paused until ${new Date(deadline).toISOString()}`,
+  );
+}
+
+function snapshotHelpers() {
+  return {
+    getActivePlayerId,
+    listLegalMovesForPlayer,
+    canEndTurn,
+    canSuggest,
+    TURN_PHASE,
+    GAME_PHASE,
+  };
 }
 
 /** Public in-progress snapshot for game_state_update. */
@@ -78,7 +235,12 @@ function publicGameState(gameId, game) {
     stateVersion: game.stateVersion ?? 0,
     characterPositions: game.board.getCharacterPositions(),
     phase: game.phase,
+    paused: game.paused === true,
+    disconnectDeadline: game.disconnectDeadline ?? null,
     eliminatedPlayerIds: game.turnOrder.filter((e) => e.eliminated).map((e) => e.playerId),
+    connectedPlayerIds: [...game.players.values()]
+      .filter((p) => p.connected !== false)
+      .map((p) => p.id),
   };
 }
 
@@ -114,8 +276,12 @@ function broadcastGameState(gameId, extra = {}) {
   const state = { ...publicGameState(gameId, game), ...extra };
   io.to(gameId).emit(PUBLIC.GAME_STATE_UPDATE, state);
 
-  // Active player also gets their current legal moves privately.
-  if (game.phase === GAME_PHASE.IN_PROGRESS && state.activePlayerId) {
+  // Active player also gets their current legal moves privately (not while paused).
+  if (
+    game.phase === GAME_PHASE.IN_PROGRESS &&
+    !game.paused &&
+    state.activePlayerId
+  ) {
     const active = game.players.get(state.activePlayerId);
     if (active?.socket) {
       active.socket.emit(PRIVATE.PLAYER_VIEW_UPDATE, {
@@ -146,22 +312,32 @@ io.on("connection", (socket) => {
     if (!displayName) {
       return callback({ ok: false, error: "Name is required." });
     }
+    if (socket.data.gameId) {
+      return callback({ ok: false, error: "You are already in a game. Leave it first." });
+    }
 
     const gameId = generateGameId();
     console.log(
       `Communication: calling Session.admitPlayer for ${displayName} in game ${gameId}`,
     );
-    const { playerId } = admitPlayer({ gameId, displayName });
+    const { playerId, resumeToken } = admitPlayer({ gameId, displayName });
 
     const players = new Map();
-    players.set(playerId, { id: playerId, displayName, socket: socket });
+    players.set(playerId, {
+      id: playerId,
+      displayName,
+      socket,
+      resumeToken,
+      connected: true,
+    });
     games.set(gameId, { hostId: playerId, players, lobby: new Lobby(playerId), started: false });
+    bindResumeToken(sessionsByToken, resumeToken, gameId, playerId);
 
     socket.data.gameId = gameId;
     socket.data.playerId = playerId;
     socket.join(gameId);
 
-    callback({ ok: true, gameId, playerId, displayName });
+    callback({ ok: true, gameId, playerId, displayName, resumeToken });
     console.log(`Server: Game ${gameId} created by ${displayName}`);
     sendPlayers(gameId);
     broadcastGameList();
@@ -200,19 +376,138 @@ io.on("connection", (socket) => {
     console.log(
       `Communication: calling Session.admitPlayer for ${displayName} in game ${gameId}`,
     );
-    const { playerId } = admitPlayer({ gameId, displayName });
-    game.players.set(playerId, { id: playerId, displayName, socket });
+    const { playerId, resumeToken } = admitPlayer({ gameId, displayName });
+    game.players.set(playerId, {
+      id: playerId,
+      displayName,
+      socket,
+      resumeToken,
+      connected: true,
+    });
+    bindResumeToken(sessionsByToken, resumeToken, gameId, playerId);
     socket.data.gameId = gameId;
     socket.data.playerId = playerId;
     socket.join(gameId);
 
-    callback({ ok: true, gameId, playerId });
+    callback({ ok: true, gameId, playerId, resumeToken });
     console.log(`Server: ${displayName} joined game ${gameId}`);
     sendPlayers(gameId);
 
     const message = `${displayName} has joined your game!`
     sendMessageToPlayer(gameId, game.hostId, message);
     broadcastGameList();
+  });
+
+  socket.on(CLIENT.LEAVE_GAME, (_payload, callback) => {
+    const { gameId, playerId } = socket.data;
+    if (!gameId || !playerId) {
+      return callback?.({ ok: false, error: "You are not in a game." });
+    }
+    const result = removePlayerFromGame(gameId, playerId, { reason: "left" });
+    clearSocketGame(socket);
+    callback?.({ ok: true, ...result });
+  });
+
+  // UC-12: reclaim a mid-game seat with the private resumeToken.
+  socket.on(CLIENT.RECONNECT_SESSION, ({ resumeToken } = {}, callback) => {
+    const reply = typeof callback === "function" ? callback : () => {};
+    resumeToken = String(resumeToken || "").trim();
+    if (!resumeToken) {
+      return reply({
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        error: "resumeToken is required.",
+      });
+    }
+    if (socket.data.gameId) {
+      return reply({
+        ok: false,
+        code: ERROR_CODES.ALREADY_JOINED,
+        error: "You are already in a game.",
+      });
+    }
+
+    const seat = sessionsByToken.get(resumeToken);
+    if (!seat) {
+      return reply({
+        ok: false,
+        code: ERROR_CODES.SESSION_EXPIRED,
+        error: "That session expired or was never started.",
+      });
+    }
+
+    const game = games.get(seat.gameId);
+    const player = game?.players.get(seat.playerId);
+    if (!game?.started || !game.board || !player || player.resumeToken !== resumeToken) {
+      unbindResumeToken(sessionsByToken, resumeToken);
+      return reply({
+        ok: false,
+        code: ERROR_CODES.SESSION_EXPIRED,
+        error: "That game is no longer available to resume.",
+      });
+    }
+
+    const resumed = resumePlayer(game, seat.playerId, socket);
+    if (!resumed.ok) {
+      return reply({ ok: false, code: resumed.code, error: resumed.error });
+    }
+
+    socket.data.gameId = seat.gameId;
+    socket.data.playerId = seat.playerId;
+    socket.join(seat.gameId);
+
+    const snapshot = buildStateSnapshot(
+      game,
+      seat.gameId,
+      seat.playerId,
+      snapshotHelpers(),
+    );
+
+    reply({ ok: true, gameId: seat.gameId, playerId: seat.playerId });
+    socket.emit(PRIVATE.RECONNECT_SUCCESS, {
+      gameId: seat.gameId,
+      playerId: seat.playerId,
+      paused: snapshot.paused,
+      disconnectDeadline: snapshot.disconnectDeadline,
+    });
+    socket.emit(PRIVATE.STATE_SNAPSHOT, snapshot);
+
+    io.to(seat.gameId).emit(PUBLIC.PLAYER_RECONNECTED, {
+      gameId: seat.gameId,
+      playerId: seat.playerId,
+      displayName: player.displayName,
+      paused: resumed.paused,
+    });
+    broadcastGameState(seat.gameId, {
+      lastAction: {
+        kind: "reconnect",
+        playerId: seat.playerId,
+        displayName: player.displayName,
+      },
+    });
+    console.log(`Server: ${player.displayName} reconnected to ${seat.gameId}`);
+  });
+
+  socket.on("disconnect", () => {
+    const { gameId, playerId } = socket.data;
+    if (!gameId || !playerId) {
+      return;
+    }
+    const game = games.get(gameId);
+    if (!game) return;
+
+    // Another tab may have already taken this seat — don't treat that as leave.
+    const player = game.players.get(playerId);
+    if (player?.socket && player.socket.id !== socket.id) {
+      return;
+    }
+
+    if (game.started) {
+      handleInGameDisconnect(gameId, playerId);
+      return;
+    }
+    // Lobby: drop the seat so refresh does not leave a ghost player.
+    removePlayerFromGame(gameId, playerId, { reason: "disconnected" });
   });
 
   socket.on(CLIENT.SELECT_CHARACTER, ({ characterId } = {}, callback) => {
@@ -416,8 +711,22 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(
+      `Port ${PORT} on ${HOST} is already in use.\n` +
+        `Free the listener, or pick another port, e.g.:\n` +
+        `  PowerShell:  $env:PORT=3002; npm start\n` +
+        `  cmd.exe:     set PORT=3002&& npm start`,
+    );
+    process.exit(1);
+  }
+  throw err;
+});
+
+server.listen(PORT, HOST, () => {
+  const urlHost = HOST === "0.0.0.0" || HOST === "::" ? "localhost" : HOST;
+  console.log(`Server running at http://${urlHost}:${PORT}`);
 });
 
 

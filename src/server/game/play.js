@@ -55,6 +55,8 @@ export function beginPlay(game, players) {
   game.phase = GAME_PHASE.IN_PROGRESS;
   game.turnPhase = TURN_PHASE.AWAITING_MOVE;
   game.pendingSuggestion = null;
+  game.paused = false;
+  game.disconnectDeadline = null;
   game.stateVersion = (game.stateVersion ?? 0) + 1;
 
   return {
@@ -66,6 +68,19 @@ export function beginPlay(game, players) {
       characterId,
     })),
   };
+}
+
+/** Design §3.1 pause — called when a player disconnects mid-game. */
+export function pauseGame(game) {
+  if (!game) return;
+  game.paused = true;
+}
+
+/** Design §3.1 resume — called when every disconnected player has returned. */
+export function resumeGame(game) {
+  if (!game) return;
+  game.paused = false;
+  game.disconnectDeadline = null;
 }
 
 /**
@@ -183,7 +198,10 @@ export function endTurn(game, playerId) {
  * @param {string} playerId
  */
 export function listLegalMovesForPlayer(game, playerId) {
-  requireInProgress(game);
+  // Read-only helper used by broadcasts — return [] while paused instead of throwing.
+  if (!game?.board || game.phase !== GAME_PHASE.IN_PROGRESS || game.paused) {
+    return [];
+  }
   const characterId = characterIdForPlayer(game, playerId);
   if (!characterId) {
     return [];
@@ -315,7 +333,7 @@ function publicSolution(solution) {
  * @param {string} playerId
  */
 export function canEndTurn(game, playerId) {
-  if (!isPlayersTurn(game, playerId)) {
+  if (game?.paused || !isPlayersTurn(game, playerId)) {
     return false;
   }
   if (
@@ -331,7 +349,7 @@ export function canEndTurn(game, playerId) {
 }
 
 export function canSuggest(game, playerId) {
-  if(!isPlayersTurn(game, playerId)) {
+  if (game?.paused || !isPlayersTurn(game, playerId)) {
     return false;
   }
 
@@ -372,6 +390,12 @@ function requireInProgress(game) {
     throw new GameError(
       ERROR_CODES.ACTION_NOT_ALLOWED,
       'Game is not in progress.',
+    );
+  }
+  if (game.paused) {
+    throw new GameError(
+      ERROR_CODES.GAME_PAUSED,
+      'The game is paused while a player reconnects.',
     );
   }
 }
