@@ -568,7 +568,7 @@
 
     .game-stage {
       display: grid;
-      grid-template-columns: 132px minmax(0, 1fr) 132px;
+      grid-template-columns: 132px minmax(0, 1fr) 236px;
       column-gap: 12px;
       row-gap: 28px;
       align-items: start;
@@ -1123,10 +1123,98 @@
       text-align: left;
     }
 
+    .event-log {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 10px 10px 8px;
+      text-align: left;
+      color: #1f2937;
+      background: linear-gradient(180deg, #f7f2e8 0%, #ebe4d6 100%);
+      border: 1px solid rgba(220, 232, 248, 0.28);
+      border-radius: 12px;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+      flex: 1 1 auto;
+      min-height: 220px;
+    }
+
+    /* Right column: your cards on top, the event log filling the rest.
+       Sticky, so both stay on screen while the board scrolls. */
+    .side-panel {
+      position: sticky;
+      top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      /* fits below the top bar, so the log's last line is never cut off */
+      height: calc(100vh - 72px);
+      max-height: 900px;
+    }
+
+    .side-panel .hand-section {
+      position: static;
+      flex: 0 0 auto;
+      max-height: none;
+      overflow: visible;
+    }
+
+    /* Two cards per row so the hand stays short enough for the log below it */
+    .side-panel #hand-list {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 4px 0 2px;
+      min-height: 0;
+    }
+
+    .side-panel #hand-list .card {
+      width: calc(50% - 4px);
+      max-width: 104px;
+      min-height: 118px;
+    }
+
+    .side-panel #hand-list .card + .card {
+      margin-top: 0;
+    }
+
+    .side-panel #hand-list .card__art {
+      height: 58px;
+    }
+
+    .event-log h3 {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #20304f;
+      text-align: center;
+    }
+
     #action-log-list {
       list-style: none;
-      padding: 0;
+      padding: 0 4px 0 0;
       margin: 0;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    #action-log-list:empty::before {
+      content: "No events yet.";
+      color: #6b7280;
+      font-size: 0.85rem;
+    }
+
+    #action-log-list li.log-new {
+      animation: log-new 1.6s ease-out;
+    }
+
+    @keyframes log-new {
+      from { background-color: #ffe7a3; }
+      to { background-color: transparent; }
     }
 
     #action-log-list li {
@@ -1134,6 +1222,41 @@
       border-bottom: 1px solid #e2e6eb;
       font-size: 0.9rem;
     }
+
+    #action-log-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    #action-log-list li {
+      padding: 6px 2px;
+      line-height: 1.35;
+      font-size: 0.85rem;
+    }
+
+    #action-log-list .log-time {
+      font-size: 0.78rem;
+      flex: 0 0 auto;
+      min-width: 4.8em;
+      white-space: nowrap;
+      color: #6b7280;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #action-log-list .log-private {
+      background: #fff8e1;
+    }
+
+    #action-log-list .log-tag {
+      white-space: nowrap;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: #f2d98a;
+      font-size: 0.75rem;
+    }
+
 
     .checklist-dialog {
       border: none;
@@ -1452,7 +1575,7 @@
       }
 
       .game-stage {
-        grid-template-columns: 112px minmax(0, 1fr) 112px;
+        grid-template-columns: 112px minmax(0, 1fr) 216px;
         column-gap: 10px;
         row-gap: 20px;
       }
@@ -1518,6 +1641,17 @@
       .hand-section {
         position: static;
         max-height: none;
+      }
+
+      .side-panel {
+        position: static;
+        height: auto;
+        max-height: none;
+      }
+
+      .event-log {
+        height: 260px;
+        flex: none;
       }
 
       #hand-list {
@@ -1737,15 +1871,6 @@
     </div>
   </dialog>
 
-  <dialog id="action-log-dialog" class="panel-dialog">
-    <div class="panel-dialog-header">
-      <h3>Public action log</h3>
-      <button type="button" id="close-action-log" class="btn">Close</button>
-    </div>
-    <div class="panel-dialog-body">
-      <ul id="action-log-list"></ul>
-    </div>
-  </dialog>
 
   <dialog id="checklist-dialog" class="checklist-dialog">
     <div class="notepad">
@@ -1842,7 +1967,6 @@
       <div class="game-hud__right">
         <div class="game-tools">
           <button type="button" id="open-suggestion" class="btn" hidden>Suggestion</button>
-          <button type="button" id="open-action-log" class="btn">Action log</button>
           <button type="button" id="open-checklist" class="btn">Clue sheet</button>
           <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
         </div>
@@ -1861,9 +1985,15 @@
       <div class="board-shell">
         <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
       </div>
-      <div id="hand-section" class="hand-section">
-        <h3>Your Cards</h3>
-        <ul id="hand-list"></ul>
+      <div class="side-panel">
+        <div id="hand-section" class="hand-section">
+          <h3>Your Cards</h3>
+          <ul id="hand-list"></ul>
+        </div>
+        <aside id="event-log" class="event-log" aria-label="Event log">
+          <h3>Event Log</h3>
+          <ul id="action-log-list" aria-live="polite"></ul>
+        </aside>
       </div>
     </div>
     <div id="turn-actions" hidden>
