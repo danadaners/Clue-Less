@@ -29,10 +29,9 @@ import { GAME_PHASE, TURN_PHASE } from "./game/turn.js";
 import { makeSuggestion, submitDisproval, makeAccusation } from "./game/suggestion.js";
 
 const PORT = Number(process.env.PORT) || 3000;
-// Bind loopback explicitly. listen(PORT) alone uses 0.0.0.0/[::], which can
-// succeed on Windows even when another process already owns 127.0.0.1:PORT
-// (e.g. Cursor), so npm start prints localhost while browsers get RST.
-const HOST = process.env.HOST || "127.0.0.1";
+// Default 0.0.0.0 for deploy (Render). For local Windows port conflicts with
+// Cursor owning 127.0.0.1, override: $env:HOST="127.0.0.1"; npm start
+const HOST = process.env.HOST || "0.0.0.0";
 
 const app = express();
 const server = http.createServer(app);
@@ -184,6 +183,7 @@ function removePlayerFromGame(gameId, playerId, { reason = "left" } = {}) {
 function handleInGameDisconnect(gameId, playerId) {
   const game = games.get(gameId);
   if (!game?.started) return;
+  if (game.phase === GAME_PHASE.ENDED) return;
 
   const player = game.players.get(playerId);
   if (!player || player.connected === false) return;
