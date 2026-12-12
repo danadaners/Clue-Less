@@ -204,6 +204,11 @@
     }
 
     .game-result {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
       margin: 12px 0;
       padding: 12px 16px;
       border: 2px solid var(--classic-blue);
@@ -217,6 +222,205 @@
     }
     .game-result h3 {
       margin: 0 0 4px;
+    }
+    .game-result p {
+      margin: 0;
+    }
+    .game-result__actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* End-of-game screen */
+    .end-dialog {
+      width: min(760px, 96vw);
+      max-height: min(94vh, 960px);
+      padding: 0;
+      border: 4px solid #1a120a;
+      border-radius: 12px;
+      background: #2a1d12;
+      color: #f6e7c4;
+      box-shadow:
+        inset 0 0 0 2px #e2c57a,
+        inset 0 0 0 6px #3a2a1a,
+        0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .end-dialog::backdrop {
+      background: rgba(12, 10, 8, 0.78);
+    }
+    .end-dialog[open] {
+      animation: end-in 260ms ease-out;
+    }
+    @keyframes end-in {
+      from { opacity: 0; transform: translateY(12px) scale(0.98); }
+      to { opacity: 1; transform: none; }
+    }
+    .end-dialog__body {
+      padding: 22px 22px 20px;
+      overflow: auto;
+      max-height: min(94vh, 960px);
+      box-sizing: border-box;
+    }
+    .end-dialog__header {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .end-dialog__header h2 {
+      margin: 0;
+      font-size: clamp(1.6rem, 4vw, 2.3rem);
+      letter-spacing: 0.03em;
+      color: #ffe7a3;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+    }
+    .end-dialog__subtitle {
+      margin: 6px 0 0;
+      color: #ffe8c2;
+      font-weight: 600;
+    }
+    .end-section {
+      margin: 0 0 16px;
+    }
+    .end-section h4 {
+      margin: 0 0 8px;
+      font-size: 0.85rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #e2c57a;
+    }
+    .end-solution {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: center;
+    }
+    .end-solution .accuse-card {
+      cursor: default;
+      animation: end-card-in 420ms ease-out backwards;
+    }
+    .end-solution .accuse-card:nth-child(2) { animation-delay: 120ms; }
+    .end-solution .accuse-card:nth-child(3) { animation-delay: 240ms; }
+    .end-solution .accuse-card:hover {
+      transform: none;
+      box-shadow:
+        0 4px 10px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 1px rgba(255, 230, 160, 0.25);
+    }
+    @keyframes end-card-in {
+      from { opacity: 0; transform: rotateY(90deg); }
+      to { opacity: 1; transform: none; }
+    }
+    .end-card__category {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.66rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+    .end-players {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .end-player {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 4px 12px;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid rgba(226, 197, 122, 0.3);
+      border-radius: 10px;
+      background: rgba(255, 240, 210, 0.06);
+      text-align: left;
+    }
+    .end-player--winner {
+      border-color: #e2c57a;
+      background: rgba(226, 197, 122, 0.16);
+    }
+    .end-player--out .token {
+      filter: grayscale(0.8);
+      opacity: 0.75;
+    }
+    .end-player .token {
+      grid-row: span 2;
+      width: 42px;
+      height: 42px;
+    }
+    .end-player__name {
+      font-weight: 800;
+      color: #fff3d6;
+    }
+    .end-player__name small {
+      margin-left: 6px;
+      font-weight: 600;
+      color: #d9c49a;
+    }
+    .end-player__status {
+      justify-self: end;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f6e7c4;
+    }
+    .end-player--winner .end-player__status {
+      background: #e2c57a;
+      color: #2a1c0c;
+    }
+    .end-player--out .end-player__status {
+      background: rgba(184, 50, 42, 0.35);
+      color: #ffd2cb;
+    }
+    .end-player__detail {
+      grid-column: 2 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 6px;
+      align-items: center;
+      font-size: 0.82rem;
+      color: #e8d8b6;
+    }
+    .end-player__note {
+      flex-basis: 100%;
+    }
+    .end-chip {
+      padding: 1px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #fff8ea;
+      background: #4a3a2a;
+      border-left: 3px solid var(--chip, #c9a227);
+    }
+    .end-chip--suspect { --chip: #c41e3a; }
+    .end-chip--weapon { --chip: #8a9099; }
+    .end-chip--room { --chip: #2f6b3a; }
+    .end-dialog__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 6px;
+    }
+    @media (max-width: 520px) {
+      .end-solution .accuse-card {
+        width: 92px;
+        min-height: 124px;
+      }
+      .end-dialog__body {
+        padding: 18px 12px 16px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .end-dialog[open],
+      .end-solution .accuse-card {
+        animation: none;
+      }
     }
     .elimination-note {
       color: #ffb4a8;
@@ -568,7 +772,7 @@
 
     .game-stage {
       display: grid;
-      grid-template-columns: 132px minmax(0, 1fr) 132px;
+      grid-template-columns: 132px minmax(0, 1fr) 236px;
       column-gap: 12px;
       row-gap: 28px;
       align-items: start;
@@ -1123,10 +1327,98 @@
       text-align: left;
     }
 
+    .event-log {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 10px 10px 8px;
+      text-align: left;
+      color: #1f2937;
+      background: linear-gradient(180deg, #f7f2e8 0%, #ebe4d6 100%);
+      border: 1px solid rgba(220, 232, 248, 0.28);
+      border-radius: 12px;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+      flex: 1 1 auto;
+      min-height: 220px;
+    }
+
+    /* Right column: your cards on top, the event log filling the rest.
+       Sticky, so both stay on screen while the board scrolls. */
+    .side-panel {
+      position: sticky;
+      top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      /* fits below the top bar, so the log's last line is never cut off */
+      height: calc(100vh - 72px);
+      max-height: 900px;
+    }
+
+    .side-panel .hand-section {
+      position: static;
+      flex: 0 0 auto;
+      max-height: none;
+      overflow: visible;
+    }
+
+    /* Two cards per row so the hand stays short enough for the log below it */
+    .side-panel #hand-list {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 4px 0 2px;
+      min-height: 0;
+    }
+
+    .side-panel #hand-list .card {
+      width: calc(50% - 4px);
+      max-width: 104px;
+      min-height: 118px;
+    }
+
+    .side-panel #hand-list .card + .card {
+      margin-top: 0;
+    }
+
+    .side-panel #hand-list .card__art {
+      height: 58px;
+    }
+
+    .event-log h3 {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #20304f;
+      text-align: center;
+    }
+
     #action-log-list {
       list-style: none;
-      padding: 0;
+      padding: 0 4px 0 0;
       margin: 0;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    #action-log-list:empty::before {
+      content: "No events yet.";
+      color: #6b7280;
+      font-size: 0.85rem;
+    }
+
+    #action-log-list li.log-new {
+      animation: log-new 1.6s ease-out;
+    }
+
+    @keyframes log-new {
+      from { background-color: #ffe7a3; }
+      to { background-color: transparent; }
     }
 
     #action-log-list li {
@@ -1134,6 +1426,41 @@
       border-bottom: 1px solid #e2e6eb;
       font-size: 0.9rem;
     }
+
+    #action-log-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    #action-log-list li {
+      padding: 6px 2px;
+      line-height: 1.35;
+      font-size: 0.85rem;
+    }
+
+    #action-log-list .log-time {
+      font-size: 0.78rem;
+      flex: 0 0 auto;
+      min-width: 4.8em;
+      white-space: nowrap;
+      color: #6b7280;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #action-log-list .log-private {
+      background: #fff8e1;
+    }
+
+    #action-log-list .log-tag {
+      white-space: nowrap;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: #f2d98a;
+      font-size: 0.75rem;
+    }
+
 
     .checklist-dialog {
       border: none;
@@ -1452,7 +1779,7 @@
       }
 
       .game-stage {
-        grid-template-columns: 112px minmax(0, 1fr) 112px;
+        grid-template-columns: 112px minmax(0, 1fr) 216px;
         column-gap: 10px;
         row-gap: 20px;
       }
@@ -1518,6 +1845,17 @@
       .hand-section {
         position: static;
         max-height: none;
+      }
+
+      .side-panel {
+        position: static;
+        height: auto;
+        max-height: none;
+      }
+
+      .event-log {
+        height: 260px;
+        flex: none;
       }
 
       #hand-list {
@@ -1737,16 +2075,27 @@
     </div>
   </dialog>
 
-  <dialog id="action-log-dialog" class="panel-dialog">
-    <div class="panel-dialog-header">
-      <h3>Public action log</h3>
-      <button type="button" id="close-action-log" class="btn">Close</button>
-    </div>
-    <div class="panel-dialog-body">
-      <ul id="action-log-list"></ul>
+
+  <dialog id="end-game-dialog" class="end-dialog" aria-labelledby="end-title">
+    <div class="end-dialog__body">
+      <header class="end-dialog__header">
+        <h2 id="end-title"></h2>
+        <p id="end-subtitle" class="end-dialog__subtitle"></p>
+      </header>
+      <section class="end-section">
+        <h4>The solution</h4>
+        <div id="end-solution-cards" class="end-solution"></div>
+      </section>
+      <section class="end-section">
+        <h4>Players</h4>
+        <ul id="end-player-list" class="end-players"></ul>
+      </section>
+      <div class="end-dialog__actions">
+        <button type="button" id="end-view-board" class="btn">View board</button>
+        <button type="button" id="end-leave" class="btn btn--primary">Leave game</button>
+      </div>
     </div>
   </dialog>
-
   <dialog id="checklist-dialog" class="checklist-dialog">
     <div class="notepad">
       <div class="notepad__clip" aria-hidden="true"></div>
@@ -1842,15 +2191,20 @@
       <div class="game-hud__right">
         <div class="game-tools">
           <button type="button" id="open-suggestion" class="btn" hidden>Suggestion</button>
-          <button type="button" id="open-action-log" class="btn">Action log</button>
           <button type="button" id="open-checklist" class="btn">Clue sheet</button>
           <button type="button" id="open-accusation" class="btn" hidden>Accusation</button>
         </div>
       </div>
     </div>
     <div id="game-result" class="game-result" hidden>
-      <h3 id="result-title"></h3>
-      <p id="result-detail"></p>
+      <div>
+        <h3 id="result-title"></h3>
+        <p id="result-detail"></p>
+      </div>
+      <div class="game-result__actions">
+        <button type="button" id="show-results" class="btn">See results</button>
+        <button type="button" id="result-leave" class="btn btn--primary">Leave game</button>
+      </div>
     </div>
     <p id="pause-banner" hidden></p>
     <p id="elimination-note" class="elimination-note" hidden>
@@ -1861,9 +2215,15 @@
       <div class="board-shell">
         <div id="board-grid" class="board-grid" aria-label="Clue-Less rooms and hallways"></div>
       </div>
-      <div id="hand-section" class="hand-section">
-        <h3>Your Cards</h3>
-        <ul id="hand-list"></ul>
+      <div class="side-panel">
+        <div id="hand-section" class="hand-section">
+          <h3>Your Cards</h3>
+          <ul id="hand-list"></ul>
+        </div>
+        <aside id="event-log" class="event-log" aria-label="Event log">
+          <h3>Event Log</h3>
+          <ul id="action-log-list" aria-live="polite"></ul>
+        </aside>
       </div>
     </div>
     <div id="turn-actions" hidden>

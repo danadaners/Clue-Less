@@ -27,6 +27,7 @@ import {
 import { createDeck, createSolution, dealCards } from "./game/cards.js";
 import { GAME_PHASE, TURN_PHASE } from "./game/turn.js";
 import { makeSuggestion, submitDisproval, makeAccusation } from "./game/suggestion.js";
+import { recordEvent, eventsVisibleTo, toClient } from "./game/eventLog.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 // Default 0.0.0.0 for deploy (Render). For local Windows port conflicts with
@@ -210,6 +211,7 @@ function handleInGameDisconnect(gameId, playerId) {
     disconnectDeadline: deadline,
     lastAction: { kind: "disconnect", playerId, displayName: player.displayName },
   });
+  logEvent(gameId, { kind: "disconnect", playerId });
   console.log(
     `Server: ${player.displayName} disconnected from ${gameId}; paused until ${new Date(deadline).toISOString()}`,
   );
@@ -245,6 +247,21 @@ function publicGameState(gameId, game) {
 }
 
 /** Private event to one player in a game. */
+/**
+ * Add an entry to the game's event log and send it out:
+ * to everyone in the game, or only to visibleTo for a private entry.
+ */
+function logEvent(gameId, entry, { visibleTo } = {}) {
+  const game = games.get(gameId);
+  if (!game) return;
+  const stored = recordEvent(game, entry, { visibleTo });
+  if (visibleTo) {
+    sendTo(game, visibleTo, PUBLIC.EVENT_LOGGED, toClient(stored));
+  } else {
+    io.to(gameId).emit(PUBLIC.EVENT_LOGGED, toClient(stored));
+  }
+}
+
 function sendTo(game, playerId, event, payload) {
   game.players.get(playerId)?.socket?.emit(event, payload);
 }
@@ -470,6 +487,7 @@ io.on("connection", (socket) => {
       paused: snapshot.paused,
       disconnectDeadline: snapshot.disconnectDeadline,
     });
+    snapshot.eventLog = eventsVisibleTo(game, seat.playerId);
     socket.emit(PRIVATE.STATE_SNAPSHOT, snapshot);
 
     io.to(seat.gameId).emit(PUBLIC.PLAYER_RECONNECTED, {
@@ -485,6 +503,7 @@ io.on("connection", (socket) => {
         displayName: player.displayName,
       },
     });
+    logEvent(seat.gameId, { kind: "reconnect", playerId: seat.playerId });
     console.log(`Server: ${player.displayName} reconnected to ${seat.gameId}`);
   });
 
@@ -594,6 +613,7 @@ io.on("connection", (socket) => {
         hand: player.hand,
       });
     }
+    logEvent(gameId, { kind: "game_started", activePlayerId: play.activePlayerId });
     broadcastGameState(gameId);
     broadcastGameList();
   });
@@ -622,6 +642,12 @@ io.on("connection", (socket) => {
           destinationId: payload.destinationId,
         },
       });
+      logEvent(gameId, {
+        kind: "move",
+        playerId,
+        moveType: payload.moveType,
+        destinationId: payload.destinationId,
+      });
     } catch (err) {
       return callback?.({
         ok: false,
@@ -647,6 +673,7 @@ io.on("connection", (socket) => {
       broadcastGameState(gameId, {
         lastAction: { kind: "turn", playerId, activePlayerId: result.activePlayerId },
       });
+      logEvent(gameId, { kind: "turn", playerId, activePlayerId: result.activePlayerId });
     } catch (err) {
       return callback?.({
         ok: false,
@@ -667,10 +694,18 @@ io.on("connection", (socket) => {
       broadcastGameState(gameId, {
         lastAction: { kind: "suggestion", ...suggestion, askedPlayerId: disprover?.id ?? null },
       });
+      logEvent(gameId, {
+        kind: "suggestion",
+        suggesterId: suggestion.suggesterId,
+        suspectId: suggestion.suspectId,
+        weaponId: suggestion.weaponId,
+        roomId: suggestion.roomId,
+      });
       if (disprover) {
         sendTo(game, disprover.id, PRIVATE.DISPROVAL_REQUEST, { ...suggestion, matchingCardIds });
       } else {
         io.to(gameId).emit(PUBLIC.DISPROVAL_PUBLIC, { suggesterId: playerId, disproverId: null });
+        logEvent(gameId, { kind: "no_disproval", suggesterId: playerId });
       }
     });
   });
@@ -685,6 +720,13 @@ io.on("connection", (socket) => {
       sendTo(game, suggestion.suggesterId, PRIVATE.DISPROVAL_RESULT, { disproverId, card });
       // everyone sees who disproved, not which card
       io.to(gameId).emit(PUBLIC.DISPROVAL_PUBLIC, { suggesterId: suggestion.suggesterId, disproverId });
+      logEvent(gameId, { kind: "disproval", suggesterId: suggestion.suggesterId, disproverId });
+      // only the suggester's log says which card was shown
+      logEvent(
+        gameId,
+        { kind: "card_shown", disproverId, cardId: card.id, category: card.category },
+        { visibleTo: suggestion.suggesterId },
+      );
       broadcastGameState(gameId);
     });
   });
@@ -698,12 +740,15 @@ io.on("connection", (socket) => {
 
       if (result.correct) {
         io.to(gameId).emit(PUBLIC.GAME_WON, { winnerId: playerId, solution: result.solution });
+        logEvent(gameId, { kind: "won", playerId, solution: result.solution });
         return;
       }
       const { suspectId, weaponId, roomId } = payload;
       io.to(gameId).emit(PUBLIC.ACCUSATION_RESULT, { playerId, correct: false, suspectId, weaponId, roomId });
+      logEvent(gameId, { kind: "accusation_wrong", playerId, suspectId, weaponId, roomId });
       if (result.everyoneEliminated) {
         io.to(gameId).emit(PUBLIC.GAME_ENDED_NO_WINNER, { solution: result.solution });
+        logEvent(gameId, { kind: "no_winner", solution: result.solution });
       } else {
         broadcastGameState(gameId, { lastAction: { kind: "accusation", playerId, correct: false } });
       }

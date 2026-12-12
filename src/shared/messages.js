@@ -46,6 +46,7 @@ export const PUBLIC = Object.freeze({
   GAME_WON: "game_won",
   GAME_ENDED_NO_WINNER: "game_ended_no_winner",
   GAME_CANCELLED_DISCONNECT: "game_cancelled_disconnect",
+  EVENT_LOGGED: "event_logged",
 });
 
 // Error codes

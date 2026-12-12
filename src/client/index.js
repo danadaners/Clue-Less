@@ -48,7 +48,6 @@ const moveActions = $("move-actions");
 const endTurnBtn = $("end-turn-btn");
 const gameActionError = $("game-action-error");
 const boardGrid = $("board-grid");
-const actionLogDialog = $("action-log-dialog");
 const actionLogList = $("action-log-list");
 const checklistDialog = $("checklist-dialog");
 const checklistBody = $("checklist-body");
@@ -71,6 +70,7 @@ const accuseBtn = $("accuse-btn");
 const accuseError = $("accuse-error");
 const accuseConfirmSummary = $("accuse-confirm-summary");
 const gameResult = $("game-result");
+const endGameDialog = $("end-game-dialog");
 const eliminationNote = $("elimination-note");
 const pauseBanner = $("pause-banner");
 const pendingMoveHint = $("pending-move-hint");
@@ -179,7 +179,6 @@ let disconnectDeadline = null;
 let pauseBannerTimer = null;
 let characterPositions = [];
 let legalMoves = [];
-let actionLog = [];
 let accuseSelection = { suspectId: "", weaponId: "", roomId: "" };
 let suggestSelection = { suspectId: "", weaponId: "" };
 /** Client-side destination choice; committed only on End Turn / Suggestion submit. */
@@ -516,6 +515,7 @@ function returnHome(message) {
   document.body.classList.remove("is-playing");
   gameView.hidden = true;
   gameResult.hidden = true;
+  if (endGameDialog.open) endGameDialog.close();
   eliminationNote.hidden = true;
   turnStatus.textContent = "";
   lobbyView.hidden = true;
@@ -813,18 +813,95 @@ function showBoardPreview() {
   }
 }
 
-function appendActionLog(message) {
-  if (!message) return;
-  actionLog.push(message);
+/**
+ * Event log (Target increment): the server keeps one log per game and sends
+ * each entry as event_logged; a reconnecting player gets the whole log in the
+ * state snapshot. Entries are data, turned into text here.
+ */
+let loggedEventSeqs = new Set();
+let eventEntries = []; // the entries themselves, for the end screen's per-player notes
+let loadingEventLog = false; // true while a whole log is loaded at once
+
+/** One log entry as a sentence. */
+function formatEvent(e) {
+  switch (e.kind) {
+    case "game_started":
+      return `Game started. ${playerLabel(e.activePlayerId)} goes first.`;
+    case "move":
+      return e.moveType === "stay"
+        ? `${playerLabel(e.playerId)} stayed in the room.`
+        : `${playerLabel(e.playerId)} moved to ${locationLabel(e.destinationId)}.`;
+    case "turn":
+      return `${playerLabel(e.playerId)} ended their turn. Now it's ${playerLabel(e.activePlayerId)}'s turn.`;
+    case "suggestion":
+      return `${playerLabel(e.suggesterId)} suggested ${describeSolution(e)}.`;
+    case "no_disproval":
+      return `No one could disprove ${playerLabel(e.suggesterId)}'s suggestion.`;
+    case "disproval":
+      return `${playerLabel(e.disproverId)} showed a card to ${playerLabel(e.suggesterId)}.`;
+    case "card_shown":
+      return `${playerLabel(e.disproverId)} showed you ${cardName({ id: e.cardId })}.`;
+    case "accusation_wrong":
+      return `${playerLabel(e.playerId)} accused ${describeSolution(e)} and was wrong.`;
+    case "won":
+      return `${playerLabel(e.playerId)} won! It was ${describeSolution(e.solution)}.`;
+    case "no_winner":
+      return `Game over: no one solved the case. It was ${describeSolution(e.solution)}.`;
+    case "disconnect":
+      return `${playerLabel(e.playerId)} disconnected. The game is paused.`;
+    case "reconnect":
+      return `${playerLabel(e.playerId)} reconnected.`;
+    default:
+      return "";
+  }
+}
+
+function formatLogTime(at) {
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** Adds one server log entry to the list (skips entries already shown). */
+function appendEvent(entry) {
+  if (!entry || loggedEventSeqs.has(entry.seq)) return;
+  eventEntries.push(entry);
+  const text = formatEvent(entry);
+  if (!text) return;
+  loggedEventSeqs.add(entry.seq);
+
   const li = document.createElement("li");
-  li.textContent = message;
+  if (entry.private) li.className = "log-private";
+  const time = document.createElement("span");
+  time.className = "log-time";
+  time.textContent = formatLogTime(entry.at);
+  const body = document.createElement("span");
+  body.textContent = text;
+  if (entry.private) {
+    const tag = document.createElement("span");
+    tag.className = "log-tag";
+    tag.textContent = "only you";
+    body.append(tag);
+  }
+  li.append(time, body);
+  if (!loadingEventLog) li.classList.add("log-new");
+  // Keep the newest entry in view, unless the player scrolled up to read older ones
+  const atBottom =
+    actionLogList.scrollHeight - actionLogList.scrollTop - actionLogList.clientHeight < 40;
   actionLogList.appendChild(li);
-  actionLogList.parentElement.scrollTop = actionLogList.parentElement.scrollHeight;
+  if (atBottom || loadingEventLog) actionLogList.scrollTop = actionLogList.scrollHeight;
 }
 
 function resetActionLog() {
-  actionLog = [];
+  loggedEventSeqs = new Set();
+  eventEntries = [];
   actionLogList.replaceChildren();
+}
+
+/** Replaces the list with the full log, e.g. after reconnecting. */
+function loadEventLog(entries = []) {
+  resetActionLog();
+  loadingEventLog = true;
+  for (const entry of entries) appendEvent(entry);
+  loadingEventLog = false;
 }
 
 function checklistColumns() {
@@ -926,30 +1003,6 @@ function buildChecklist() {
     }
     checklistBody.appendChild(section);
   }
-}
-
-function logPublicAction(payload) {
-  const action = payload?.lastAction;
-  if (!action?.kind) return;
-  if (action.kind === "move") {
-    appendActionLog(
-      `${playerLabel(action.playerId)} moved to ${locationLabel(action.destinationId)}.`,
-    );
-  } else if (action.kind === "turn") {
-    appendActionLog(
-      `${playerLabel(action.playerId)} ended their turn` +
-        (action.activePlayerId ? ` — now ${playerLabel(action.activePlayerId)}.` : "."),
-    );
-  } else if (action.kind === "suggestion") {
-    appendActionLog(
-      `${playerLabel(action.suggesterId)} suggested ${describeSolution({
-        suspectId: action.suspectId,
-        weaponId: action.weaponId,
-        roomId: action.roomId,
-      })}.`,
-    );
-  }
-  // Wrong accusations are logged from ACCUSATION_RESULT (includes the claim).
 }
 
 function playerLabel(playerId) {
@@ -1458,18 +1511,139 @@ function describeSolution({ suspectId, weaponId, roomId }) {
   return `${cardName({ id: suspectId })} with the ${cardName({ id: weaponId })} in the ${cardName({ id: roomId })}`;
 }
 
-/** Ends the game on screen: shows the result and removes every turn control. */
-function showGameOver({ title, detail, win = false }) {
+/**
+ * Ends the game on screen: removes every turn control, shows a short result
+ * above the board and opens the end screen.
+ * result: { winnerId (null if no one won), solution, hands: { playerId: cards } }
+ */
+function showGameOver({ winnerId = null, solution, hands = {} }) {
   gameOver = true;
   clearMoveUi();
   eliminationNote.hidden = true;
   turnStatus.textContent = "";
+
+  const youWon = winnerId && winnerId === myPlayerId;
+  const title = !winnerId
+    ? "No one solved the case"
+    : youWon
+      ? "You solved the case!"
+      : `${playerLabel(winnerId)} solved the case!`;
+  const detail = `It was ${describeSolution(solution)}.`;
+
   $("result-title").textContent = title;
   $("result-detail").textContent = detail;
-  gameResult.classList.toggle("game-result--win", win);
+  gameResult.classList.toggle("game-result--win", Boolean(youWon));
   gameResult.hidden = false;
   renderGamePlayers(gamePlayers);
+
+  renderEndScreen({ winnerId, solution, hands, title });
+  // Close any other dialog that was open when the game ended
+  for (const d of document.querySelectorAll("dialog[open]")) {
+    if (d !== endGameDialog) d.close();
+  }
+  if (!endGameDialog.open) endGameDialog.showModal();
 }
+
+/** Fills the end screen: headline, the three solution cards, and each player's result. */
+function renderEndScreen({ winnerId, solution, hands, title }) {
+  const youWon = winnerId && winnerId === myPlayerId;
+  const winner = gamePlayers.find((p) => p.id === winnerId);
+  $("end-title").textContent = title;
+  $("end-subtitle").textContent = !winnerId
+    ? "Every player made a wrong accusation."
+    : youWon
+      ? "Your accusation was correct."
+      : `${winner?.displayName || "They"} made the correct accusation.`;
+
+  const cardsRow = $("end-solution-cards");
+  cardsRow.replaceChildren();
+  for (const [category, id] of [
+    ["suspect", solution?.suspectId],
+    ["weapon", solution?.weaponId],
+    ["room", solution?.roomId],
+  ]) {
+    if (!id) continue;
+    const card = document.createElement("div");
+    card.className = `accuse-card accuse-card--${category}`;
+    const cat = document.createElement("span");
+    cat.className = "end-card__category";
+    cat.textContent = category;
+    card.appendChild(cat);
+    appendCardArt(card, { id, category });
+    const label = document.createElement("span");
+    label.className = "accuse-card__label";
+    label.textContent = cardName({ id });
+    card.appendChild(label);
+    cardsRow.appendChild(card);
+  }
+
+  // Winner first, then players still in, then those who accused wrong
+  const rank = (p) => (p.id === winnerId ? 0 : eliminatedPlayerIds.includes(p.id) ? 2 : 1);
+  const players = [...gamePlayers].sort((a, b) => rank(a) - rank(b));
+  const list = $("end-player-list");
+  list.replaceChildren();
+  for (const player of players) {
+    const isWinner = player.id === winnerId;
+    const isOut = eliminatedPlayerIds.includes(player.id);
+    const li = document.createElement("li");
+    li.className = "end-player";
+    if (isWinner) li.classList.add("end-player--winner");
+    else if (isOut) li.classList.add("end-player--out");
+
+    const token = createDogToken(player.characterId);
+    const name = document.createElement("div");
+    name.className = "end-player__name";
+    name.textContent = CHARACTER_NAMES[player.characterId] || player.characterId;
+    const who = document.createElement("small");
+    who.textContent = player.id === myPlayerId ? `${player.displayName} (you)` : player.displayName;
+    name.appendChild(who);
+
+    const status = document.createElement("span");
+    status.className = "end-player__status";
+    status.textContent = isWinner ? "Solved it" : isOut ? "Wrong accusation" : "Still in";
+
+    const detail = document.createElement("div");
+    detail.className = "end-player__detail";
+    const suggestions = eventEntries.filter(
+      (e) => e.kind === "suggestion" && e.suggesterId === player.id,
+    ).length;
+    const wrong = eventEntries.find((e) => e.kind === "accusation_wrong" && e.playerId === player.id);
+    const note = document.createElement("span");
+    note.className = "end-player__note";
+    note.textContent =
+      `${suggestions} suggestion${suggestions === 1 ? "" : "s"}` +
+      (wrong ? ` · Accused ${describeSolution(wrong)}` : "");
+    detail.appendChild(note);
+    const hand = hands?.[player.id] || [];
+    if (hand.length) {
+      const label = document.createElement("span");
+      label.textContent = "Held:";
+      detail.appendChild(label);
+      for (const card of hand) {
+        const chip = document.createElement("span");
+        chip.className = `end-chip end-chip--${card.category}`;
+        chip.textContent = cardName(card);
+        detail.appendChild(chip);
+      }
+    }
+
+    li.append(token, name, status, detail);
+    list.appendChild(li);
+  }
+}
+
+/** Leave a finished game: only this player goes home; the others keep their screen. */
+function leaveFinishedGame() {
+  socket.emit(CLIENT.LEAVE_GAME, {}, () => {});
+  returnHome();
+}
+
+$("end-view-board").addEventListener("click", () => endGameDialog.close());
+$("end-leave").addEventListener("click", leaveFinishedGame);
+$("result-leave").addEventListener("click", leaveFinishedGame);
+$("show-results").addEventListener("click", () => {
+  if (!endGameDialog.open) endGameDialog.showModal();
+});
 
 endTurnBtn.addEventListener("click", async () => {
   const moved = await commitPendingMoveIfNeeded();
@@ -1519,6 +1693,7 @@ function applyStateSnapshot(payload) {
   buildChecklist();
   renderHand(payload.hand || []);
   applyPublicState(payload);
+  loadEventLog(payload.eventLog || []);
   if (payload.pendingDisproval) {
     const { suspectId, weaponId, roomId, suggesterId, matchingCardIds } =
       payload.pendingDisproval;
@@ -1530,7 +1705,7 @@ function applyStateSnapshot(payload) {
       matchingCardIds: matchingCardIds || [],
     });
   }
-  if (!gamePaused && payload.activePlayerId === myPlayerId) {
+  if (!gameOver && !gamePaused && payload.activePlayerId === myPlayerId) {
     renderMoveUi({
       legalMoves: payload.legalMoves || [],
       canEndTurn: Boolean(payload.canEndTurn),
@@ -1539,10 +1714,10 @@ function applyStateSnapshot(payload) {
   } else {
     clearMoveUi();
   }
+  // Refreshed after the game ended: bring the end screen back
+  if (gameOver && payload.result) showGameOver(payload.result);
 }
 
-$("open-action-log").addEventListener("click", () => actionLogDialog.showModal());
-$("close-action-log").addEventListener("click", () => actionLogDialog.close());
 $("open-checklist").addEventListener("click", () => checklistDialog.showModal());
 $("close-checklist").addEventListener("click", () => checklistDialog.close());
 $("dialog-box-close").addEventListener("click", () => privateMessageDialog.close());
@@ -1664,7 +1839,6 @@ socket.on(PRIVATE.GAME_STARTED, (payload) => {
   applyPublicState(payload);
   clearMoveUi();
   renderPauseBanner();
-  appendActionLog("Game started.");
 });
 
 socket.on(PUBLIC.PLAYER_DISCONNECTED, ({ playerId, displayName, reconnectDeadline } = {}) => {
@@ -1675,11 +1849,6 @@ socket.on(PUBLIC.PLAYER_DISCONNECTED, ({ playerId, displayName, reconnectDeadlin
   clearMoveUi();
   renderTokenStrip(gamePlayers);
   renderBoard();
-  if (playerId) {
-    appendActionLog(`${playerLabel(playerId)} disconnected.`);
-  } else if (displayName) {
-    appendActionLog(`${displayName} disconnected.`);
-  }
 });
 
 socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId, displayName, paused } = {}) => {
@@ -1692,11 +1861,6 @@ socket.on(PUBLIC.PLAYER_RECONNECTED, ({ playerId, displayName, paused } = {}) =>
   renderPauseBanner();
   renderTokenStrip(gamePlayers);
   renderBoard();
-  if (playerId) {
-    appendActionLog(`${playerLabel(playerId)} reconnected.`);
-  } else if (displayName) {
-    appendActionLog(`${displayName} reconnected.`);
-  }
 });
 
 socket.on(PUBLIC.GAME_CANCELLED_DISCONNECT, ({ displayName, reason } = {}) => {
@@ -1707,7 +1871,6 @@ socket.on(PUBLIC.GAME_CANCELLED_DISCONNECT, ({ displayName, reason } = {}) => {
 socket.on(PUBLIC.GAME_STATE_UPDATE, (payload) => {
   console.log("Client: game_state_update", payload);
   applyPublicState(payload);
-  logPublicAction(payload);
   if (payload.activePlayerId !== myPlayerId || gamePaused) {
     legalMoves = [];
     renderBoard();
@@ -1747,9 +1910,6 @@ if (socket.connected) {
 socket.on(PUBLIC.ACCUSATION_RESULT, ({ playerId, suspectId, weaponId, roomId }) => {
   const who = playerId === myPlayerId ? "You" : playerLabel(playerId);
   console.log(`Client: ${who} accused ${describeSolution({ suspectId, weaponId, roomId })} and was wrong`);
-  appendActionLog(
-    `${playerLabel(playerId)} accused ${describeSolution({ suspectId, weaponId, roomId })} and was wrong.`,
-  );
   if (!eliminatedPlayerIds.includes(playerId)) eliminatedPlayerIds.push(playerId);
   if (playerId === myPlayerId) {
     eliminationNote.hidden = false;
@@ -1759,25 +1919,13 @@ socket.on(PUBLIC.ACCUSATION_RESULT, ({ playerId, suspectId, weaponId, roomId }) 
 });
 
 // Win: a correct accusation
-socket.on(PUBLIC.GAME_WON, ({ winnerId, solution }) => {
-  const youWon = winnerId === myPlayerId;
-  appendActionLog(
-    `${playerLabel(winnerId)} won. It was ${describeSolution(solution)}.`,
-  );
-  showGameOver({
-    title: youWon ? "You win!" : `${playerLabel(winnerId)} wins!`,
-    detail: `It was ${describeSolution(solution)}.`,
-    win: youWon,
-  });
+socket.on(PUBLIC.GAME_WON, ({ winnerId, solution, hands }) => {
+  showGameOver({ winnerId, solution, hands });
 });
 
 // Loss for everyone: all players accused wrong
-socket.on(PUBLIC.GAME_ENDED_NO_WINNER, ({ solution }) => {
-  appendActionLog(`Game ended with no winner. It was ${describeSolution(solution)}.`);
-  showGameOver({
-    title: "Game over: no one solved the case",
-    detail: `It was ${describeSolution(solution)}.`,
-  });
+socket.on(PUBLIC.GAME_ENDED_NO_WINNER, ({ solution, hands }) => {
+  showGameOver({ winnerId: null, solution, hands });
 });
 
 socket.on(PRIVATE.PLAYER_VIEW_UPDATE, (payload) => {
@@ -1806,14 +1954,9 @@ socket.on(PRIVATE.DISPROVAL_REQUEST, (payload) => {
   });
 });
 
-socket.on(PUBLIC.DISPROVAL_PUBLIC, ({ suggesterId, disproverId }) => {
-  if (!disproverId) {
-    appendActionLog(`${playerLabel(suggesterId)}'s suggestion could not be disproved.`);
-    return;
-  }
-  appendActionLog(
-    `${playerLabel(disproverId)} showed a card to ${playerLabel(suggesterId)}.`,
-  );
+// The event log shows every game event, including private ones meant only for you
+socket.on(PUBLIC.EVENT_LOGGED, (entry) => {
+  appendEvent(entry);
 });
 
 socket.on(PRIVATE.DISPROVAL_RESULT, (payload) => {
