@@ -4,7 +4,7 @@
   "description": "Clue-Less: a multiplayer, browser-based simplified version of Clue (No Clue Crew)",
   "main": "src/server/index.js",
   "private": true,
-  "type": "module", 
+  "type": "module",
   "scripts": {
     "start": "node src/server/index.js",
     "dev": "node --watch src/server/index.js"
@@ -17,5 +17,8 @@
     "node": ">=20"
   },
   "author": "No Clue Crew",
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
 }
