@@ -1978,3 +1978,15 @@ socket.on(PRIVATE.MESSAGE, ({ message }) => {
 buildChecklist();
 renderBoard();
 showBoardPreview();
+// Rules Reference Panel Toggle
+const rulesToggleBtn = document.getElementById('rules-toggle-btn');
+const rulesPanel     = document.getElementById('rules-reference-panel');
+const rulesArrow     = document.getElementById('rules-arrow');
+
+if (rulesToggleBtn && rulesPanel && rulesArrow) {
+  rulesToggleBtn.addEventListener('click', () => {
+    const isCollapsed = rulesPanel.classList.toggle('collapsed');
+    rulesArrow.textContent = isCollapsed ? '▼' : '▲';
+    rulesToggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+  });
+}
