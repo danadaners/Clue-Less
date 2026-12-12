@@ -10,7 +10,7 @@ import { io as Client} from "socket.io-client"
 import { Lobby } from "../../../src/server/game/Lobby.js";
 import { CLIENT, PRIVATE, PUBLIC, ERROR_CODES } from "../../../src/shared/messages.js";
 import { SUSPECT_IDS } from '../../../src/server/game/catalog.js';
-import { TURN_PHASE } from '../../../src/server/game/turn.js';
+import { GAME_PHASE, TURN_PHASE } from '../../../src/server/game/turn.js';
 
 describe("Game Setup", () => {
     let io, serverSocket, hostSocket, server;
@@ -133,10 +133,14 @@ describe("Joining and starting a Game", () => {
     {
         const c = Client(`http://localhost:${server.address().port}`);
         await waitFor(c, "connect");
+        clients.push(c);
         
         const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
         assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
-        clients.push(c);
+        if(!joined.ok)
+        {
+            clients.pop().disconnect();
+        }
         return c;
     }
 
@@ -299,6 +303,123 @@ describe("Joining and starting a Game", () => {
         assert(resp.ok, "Host should be able to start game after players have joined.");
 
     });
+});
+
+describe("Playing a Game", () => {
+    let game, gameId, hostId, everyone;
+    let io, serverSocket, hostSocket, server;
+    let clients = []; // Store any additional players
+
+    before(async () => {
+        ({server, io} = createGameServer());
+        io.on("connection", (socket) => { serverSocket = socket; });
+
+        await new Promise((resolve) => {
+            server.listen(0, () => {
+                const url = `http://localhost:${server.address().port}`;
+                hostSocket = Client(url);
+                hostSocket.on("connect", resolve);
+            });
+        });
+
+    });
+    
+    beforeEach( async () => {
+        clients = [];
+        mock.method(console, "log", () => {}); // Suppress console logging since all the admitting of players makes it tough to read.
+        
+        // Host creates the game
+        const res = await emitAck(hostSocket, CLIENT.CREATE_GAME, {displayName: "host"});
+        assert(res.ok, `Failed to have host create and join game. ${res.error}`);
+        gameId = res.gameId;
+        game = games.get(res.gameId);
+        hostId = res.playerId;
+
+        // Host selects character
+        let resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+
+        // Join 5 players and select characters
+        for(let i = 1; i < 6; i++)
+        {
+            const c = Client(`http://localhost:${server.address().port}`);
+            await waitFor(c, "connect");
+            
+            const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
+            assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
+            clients.push(c);
+
+            const selectedPlayer = await emitAck(c, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[i]});
+            assert(selectedPlayer.ok, `Player${i} failed to select character. ${selectedPlayer.error}`);
+        };
+
+        everyone = [hostSocket, ...clients];
+
+        // Start game
+        const start = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert(start.ok, `Failed to start game. ${start.error}`);
+        mock.restoreAll?.();
+
+        // Clear everything out of the queue.
+        for (const socket of everyone)
+        {
+                const absorbed = [];
+                const handler = (...args) => absorbed.push(args);
+                socket.onAny(handler);
+                await new Promise((r) => setTimeout(r, 25));  // let queued packets dispatch
+                socket.offAny(handler);
+        }
+
+    });
+
+    afterEach( async () => {
+        for(const c of clients)
+        {
+            const disc = await emitAck(c, CLIENT.LEAVE_GAME);
+            // assert(disc.ok, `Client failed to leave game. ${disc.error}`);
+            c.disconnect();
+        }
+        const disc = await emitAck(hostSocket, CLIENT.LEAVE_GAME);
+        // assert(disc.ok, `Host failed to leave game. ${disc.error}`);
+    })
+
+    after(async () => {
+        io.close();
+        hostSocket?.disconnect();
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+
+    })
+
+    test("UC-05 Player can move when it is their turn", async () => {
+
+        // Listen for gamestate update
+        const gameStateUpdatePromises = clients.map((c) => waitFor(c, PUBLIC.GAME_STATE_UPDATE));
+        const hostPromise = waitFor(hostSocket, PRIVATE.PLAYER_VIEW_UPDATE);
+
+        // Host (player1) moves
+        const resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Check that game state has been updated
+        const hostPayload = await hostPromise;
+        assert.equal(hostPayload.gameId, gameId);
+        assert.equal(hostPayload.activePlayerId, hostId); // Player should still be able to suggest after this
+        assert.equal(hostPayload.turnPhase, TURN_PHASE.AWAITING_SUGGESTION); // Player should be able to suggest after entering room
+        assert(hostPayload.canSuggest);
+        assert(hostPayload.canSuggest);
+
+        // Check that everyone got the update
+        const payloads = await Promise.all(gameStateUpdatePromises);
+        for (const p of payloads)
+        {
+            assert.equal(p.gameId, gameId);
+            assert.equal(p.activePlayerId, hostId);
+            assert.equal(p.turnPhase, TURN_PHASE.AWAITING_SUGGESTION);
+            assert.equal(p.phase, GAME_PHASE.IN_PROGRESS);
+        }
+        
+    })
 });
 
 describe("Helpers", () => {
