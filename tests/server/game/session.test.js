@@ -9,9 +9,11 @@ import { Server } from "socket.io";
 import { io as Client} from "socket.io-client"
 import { Lobby } from "../../../src/server/game/Lobby.js";
 import { CLIENT, PRIVATE, PUBLIC, ERROR_CODES } from "../../../src/shared/messages.js";
+import { SUSPECT_IDS } from '../../../src/server/game/catalog.js';
+import { TURN_PHASE } from '../../../src/server/game/turn.js';
 
 describe("Game Setup", () => {
-    let io, serverSocket, clientSocket, server;
+    let io, serverSocket, hostSocket, server;
     let clients = []; // Store any additional players
 
     before(async () => {
@@ -21,8 +23,8 @@ describe("Game Setup", () => {
         await new Promise((resolve) => {
             server.listen(0, () => {
                 const url = `http://localhost:${server.address().port}`;
-                clientSocket = Client(url);
-                clientSocket.on("connect", resolve);
+                hostSocket = Client(url);
+                hostSocket.on("connect", resolve);
             });
         });
 
@@ -34,7 +36,6 @@ describe("Game Setup", () => {
         // players = new Map();
         // const {playerId} = admitPlayer({gameId:gameId, displayName:"player1"});
         // players.set(playerId, { id: playerId, displayName: "player1", socket: clientSocket });
-        // game = { hostId: playerId, players, lobby: new Lobby(playerId), started: false };
     });
 
     afterEach( () => {
@@ -43,13 +44,13 @@ describe("Game Setup", () => {
 
     after(async () => {
         io.close();
-        clientSocket?.disconnect();
+        hostSocket?.disconnect();
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
     })
 
-    test("Create game", async () => {
-        const res = await emitAck(clientSocket, CLIENT.CREATE_GAME, {displayName: "host"});
+    test("UC-01 Create game", async () => {
+        const res = await emitAck(hostSocket, CLIENT.CREATE_GAME, {displayName: "host"});
 
         assert(res);
         assert(res.ok);
@@ -65,17 +66,20 @@ describe("Game Setup", () => {
         assert.equal(game.started, false);
         assert.ok(game.lobby instanceof Lobby);
 
+        const leave_game = await emitAck(hostSocket, CLIENT.LEAVE_GAME);
+        assert(res.ok);
+
     });
 
-    test("Create game rejects empty name", async() => {
-        const res = await emitAck(clientSocket, CLIENT.CREATE_GAME, {displayName: " "});
+    test("EF-01A Create game rejects empty name", async() => {
+        const res = await emitAck(hostSocket, CLIENT.CREATE_GAME, {displayName: " "});
         assert.equal(res.ok, false);
     })
 });
 
-describe("Joining a Game", () => {
-    let game, gameId, players;
-    let io, serverSocket, clientSocket, server;
+describe("Joining and starting a Game", () => {
+    let game, gameId, hostId;
+    let io, serverSocket, hostSocket, server;
     let clients = []; // Store any additional players
 
     before(async () => {
@@ -85,8 +89,8 @@ describe("Joining a Game", () => {
         await new Promise((resolve) => {
             server.listen(0, () => {
                 const url = `http://localhost:${server.address().port}`;
-                clientSocket = Client(url);
-                clientSocket.on("connect", resolve);
+                hostSocket = Client(url);
+                hostSocket.on("connect", resolve);
             });
         });
 
@@ -96,65 +100,204 @@ describe("Joining a Game", () => {
     
     beforeEach( async () => {
         clients = [];
+
         // Host creates the game
-        const res = await emitAck(clientSocket, CLIENT.CREATE_GAME, {displayName: "host"});
-        assert(res.ok);
+        const res = await emitAck(hostSocket, CLIENT.CREATE_GAME, {displayName: "host"});
+        assert(res.ok, `Failed to have host create and join game. ${res.error}`);
         gameId = res.gameId;
         game = games.get(res.gameId);
+        hostId = res.playerId;
     });
 
-    afterEach( () => {
-        for(const c of clients) c.disconnect();
+    afterEach( async () => {
+        for(const c of clients)
+        {
+            const disc = await emitAck(c, CLIENT.LEAVE_GAME);
+            // assert(disc.ok, `Client failed to leave game. ${disc.error}`);
+            c.disconnect();
+        }
+        const disc = await emitAck(hostSocket, CLIENT.LEAVE_GAME);
+        // assert(disc.ok, `Host failed to leave game. ${disc.error}`);
     })
 
     after(async () => {
         io.close();
-        clientSocket?.disconnect();
+        hostSocket?.disconnect();
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
 
         mock.restoreAll?.();
     })
 
-    test("5 players can join games", async () => {
-        // Players joins
+    async function joinPlayer(i=0)
+    {
+        const c = Client(`http://localhost:${server.address().port}`);
+        await waitFor(c, "connect");
+        
+        const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
+        assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
+        clients.push(c);
+        return c;
+    }
+
+    test("UC-02 Five players can join a game", async () => {
+    // Players join
         for (let i = 2; i <= 6; i++)
         {
-            const c = Client(`http://localhost:${server.address().port}`);
-            clients.push(c);
-            await waitFor(c, "connect");
-
-            const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
-            assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
+            await joinPlayer(i);
         }
         assert.equal(game.players.size, 6);
     });
 
-    test("Players cannot join once the game already has six players", async () => {
-         // Host creates the game
-        const res = await emitAck(clientSocket, CLIENT.CREATE_GAME, {displayName: "host"});
-        assert(res.ok);
+    test("EF-02A Players cannot join with an invalid lobby ID.", async () => {
+        const c = Client(`http://localhost:${server.address().port}`);
+        await waitFor(c, "connect");
+        
+        const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player2`, gameId: "0000"}); // Zeros are not part of the alphabet, so this is never a valid gameId.
+        assert.equal(joined.ok, false,  "Player should be unable to join a game with an invalid Id.");
+        c.disconnect();
+    })
 
-        // Players joins
+    test("EF-02B Players cannot join once the game already has six players", async () => {
+        // Players join
         for (let i = 2; i <= 6; i++)
         {
-            const c = Client(`http://localhost:${server.address().port}`);
-            clients.push(c);
-            await waitFor(c, "connect");
-
-            const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
-            assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
+            await joinPlayer(i);
         }
         assert.equal(game.players.size, 6);
 
         // Connect one more player, confirm it is a failure.
-        const c = Client(`http://localhost:${server.address().port}`);
-        clients.push(c);
-        await waitFor(c, "connect");
+        const player7 = Client(`http://localhost:${server.address().port}`);
+        await waitFor(player7, "connect");
 
-        const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player7`, gameId});
+        const joined = await emitAck(player7, CLIENT.JOIN_GAME, {displayName: `player7`, gameId});
         assert.equal(joined.ok, false, "Player 7 should be unable to join.");
         assert.equal(game.players.size, 6);
+
+        player7.disconnect(); // Need to close or else the test hangs.
+    });
+
+    test("UC-03 Players can select characters.", async () => {
+        // Select a character as the host.
+        let resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+
+        // Join a player, have them select a character.
+        const p2 = await joinPlayer(2);
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[1]});
+        assert(resp.ok, "Player 2 failed to select a character.");
+    })
+
+    test("AF-03 Player can change their character", async () => {
+        // Select a character as the host.
+        let resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+        
+        // Host changes their character
+        resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[1]});
+        assert(resp.ok, "Host failed to select character.");
+
+        // Join a player, have them select a character.
+        const p2 = await joinPlayer(2);
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[3]});
+        assert(resp.ok, "Player 2 failed to select a character.");
+
+        // Have player2 change their character (to the character that player 1 originally was!)
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Player 2 failed to select a character.");
+    })
+
+    test("EF-03 Player selects character that is already taken.", async () => {
+        // Select a character as the host.
+        let resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+
+        // Join a player, have them select the same character as player 1
+        const p2 = await joinPlayer(2);
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert.equal(resp.ok, false, "Player 2 should be unable to select the same character as the host.");
+    });
+    
+    test("UC-04 Game can be started after players join", async () => {
+        // Players join
+        for (let i = 2; i <= 6; i++)
+        {
+            await joinPlayer(i);
+        }
+
+        // Players select characters
+        const everyone = [hostSocket, ...clients];
+        for (let i = 0; i < everyone.length; i++)
+        {
+            const select = await emitAck(everyone[i], CLIENT.SELECT_CHARACTER, { characterId: SUSPECT_IDS[i]});
+        }
+        
+        // Set up listeners
+        const startedPromises = everyone.map((c) => waitFor(c, PRIVATE.GAME_STARTED));
+
+        // Host starts game
+        const res = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert(res.ok, `Host failed to start game. ${res.error}`);
+
+        // Check on payloads sent to each player
+        const payloads = await Promise.all(startedPromises);
+        for(const p of payloads)
+        {
+            assert.equal(p.gameId, gameId);
+            assert(Array.isArray(p.hand));
+            assert(p.hand.length > 0);
+            assert.equal(p.players.length, 6);
+            assert.equal(p.activePlayerId, hostId); // Host was suspect_id[0], which is Miss Scarlet, who goes first 
+            assert.equal(p.turnPhase, TURN_PHASE.AWAITING_MOVE);
+        }
+    });
+
+    test("Game cannot be started with 2 or fewer players", async () => {
+        // Host selects character
+        let resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+
+        // Attempt to start game with just host
+        resp = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert.equal(resp.ok, false, "Host was able to start game while alone in lobby.");
+
+        // Join player 2, attempt to start game
+        const p2 = await joinPlayer(2);
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[1]});
+        assert(resp.ok, "Player 2 failed to select a character.");
+        resp = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert.equal(resp.ok, false, "Host was able to start game with only one other player.");
+
+        // Join player 3, attempt to start game
+        const p3 = await joinPlayer(3);
+        resp = await emitAck(p3, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[2]});
+        assert(resp.ok, "Player 3 failed to select a character.");
+        resp = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert(resp.ok, "Host should be able to start game after players have joined.");
+    })
+
+    test("EF-04A Game cannot be started if players do not select characters.", async() => {
+        
+        // Players join
+        const p2 = await joinPlayer(2);
+        const p3 = await joinPlayer(3);
+        
+        // Hos should be unable to start game
+        let resp = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert.equal(resp.ok, false, "Host should be unable to start the game as no one has selected a character.");
+        
+        // Players select characters
+        resp = await emitAck(hostSocket, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[0]});
+        assert(resp.ok, "Host failed to select character.");
+        resp = await emitAck(p2, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[1]});
+        assert(resp.ok, "Player 2 failed to select a character.");
+        resp = await emitAck(p3, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[2]});
+        assert(resp.ok, "Player 3 failed to select a character.");
+
+        // Game should be able to start
+        resp = await emitAck(hostSocket, CLIENT.START_GAME);
+        assert(resp.ok, "Host should be able to start game after players have joined.");
+
     });
 });
 
