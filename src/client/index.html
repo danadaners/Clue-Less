@@ -2016,6 +2016,100 @@
       color: #ffb4a8;
       font-weight: 700;
     }
+    /* Rules Reference Panel */
+    #rules-reference-container {
+      margin-top: 0;
+    }
+
+    .rules-toggle-btn {
+      width: 100%;
+      padding: 8px 14px 9px;
+      border: 2px solid #2a1c10;
+      border-radius: 9px 9px 0 0;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.42), transparent 42%),
+        linear-gradient(180deg, #fff8ea 0%, #f4ecda 48%, #d9c8a4 100%);
+      color: #1a2744;
+      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.55);
+      box-shadow:
+        inset 0 0 0 1px rgba(226,197,122,0.7),
+        0 6px 14px rgba(8,14,28,0.35);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: filter 140ms ease;
+    }
+
+    .rules-toggle-btn:hover {
+      filter: brightness(1.05);
+    }
+
+    .rules-reference-panel {
+      background: linear-gradient(180deg, #f7f2e8 0%, #ebe4d6 100%);
+      border: 1px solid rgba(220,232,248,0.28);
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      padding: 10px 12px;
+      max-height: 400px;
+      overflow-y: auto;
+      box-shadow: 0 10px 22px rgba(0,0,0,0.35);
+      transition: max-height 0.3s ease, padding 0.3s ease;
+      text-align: left;
+    }
+
+    .rules-reference-panel.collapsed {
+      max-height: 0;
+      padding: 0 12px;
+      overflow: hidden;
+      border: none;
+      box-shadow: none;
+    }
+
+    .rules-reference-panel::-webkit-scrollbar { width: 6px; }
+    .rules-reference-panel::-webkit-scrollbar-track { background: #e8d9b0; }
+    .rules-reference-panel::-webkit-scrollbar-thumb {
+      background: #8b6a3a;
+      border-radius: 3px;
+    }
+
+    .rules-section { margin-bottom: 10px; }
+
+    .rules-section-title {
+      font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #20304f;
+      border-bottom: 2px solid rgba(58,50,36,0.35);
+      padding-bottom: 2px;
+      margin: 0 0 5px 0;
+    }
+
+    .rules-reference-panel ul {
+      margin: 0;
+      padding-left: 16px;
+      list-style-type: disc;
+    }
+
+    .rules-reference-panel li {
+      font-family: "Segoe UI", Candara, Calibri, sans-serif;
+      font-size: 0.78rem;
+      color: #1f2937;
+      line-height: 1.5;
+      margin-bottom: 3px;
+    }
+
+    .rules-reference-panel li strong {
+      color: #20304f;
+      font-weight: 800;
+    }
   </style>
 </head>
 
@@ -2224,6 +2318,111 @@
           <h3>Event Log</h3>
           <ul id="action-log-list" aria-live="polite"></ul>
         </aside>
+<!-- Rules Reference Panel -->
+<!-- Rules Reference Panel -->
+<div id="rules-reference-container">
+  <button id="rules-toggle-btn" class="rules-toggle-btn" type="button"
+          aria-expanded="false" aria-controls="rules-reference-panel">
+    📜 RULES REFERENCE <span id="rules-arrow">▼</span>
+  </button>
+  <div id="rules-reference-panel" class="rules-reference-panel collapsed">
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">GOAL</h3>
+      <ul>
+        <li>One suspect card, one weapon card, and one room card are hidden in a secret envelope. The rest are dealt to the players. Some players may get more cards than others.</li>
+        <li>Be the first to figure out who did it, with what weapon, and in which room.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">THE BOARD</h3>
+      <ul>
+        <li>Nine rooms are arranged in a 3×3 grid, with a hallway between each pair of adjacent rooms.</li>
+        <li>A hallway holds only one character at a time. A room can hold any number.</li>
+        <li>Each corner room has a secret passage to the diagonally opposite corner: Study ↔ Kitchen and Lounge ↔ Conservatory.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">STARTING POSITIONS</h3>
+      <ul>
+        <li>Miss Scarlet: Hall–Lounge hallway</li>
+        <li>Col. Mustard: Lounge–Dining Room hallway</li>
+        <li>Mrs. White: Ballroom–Kitchen hallway</li>
+        <li>Mr. Green: Conservatory–Ballroom hallway</li>
+        <li>Mrs. Peacock: Library–Conservatory hallway</li>
+        <li>Prof. Plum: Study–Library hallway</li>
+        <li>Characters no one picked stay in their starting hallway, block it, and can still be named in suggestions.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">TURN ORDER</h3>
+      <ul>
+        <li>Turns go clockwise in character order: Scarlet → Mustard → White → Green → Peacock → Plum.</li>
+        <li>Miss Scarlet goes first. If no one is playing her, the next character in the order starts.</li>
+        <li>Characters no one picked never take a turn.</li>
+        <li>Eliminated players are skipped.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">MOVEMENT — IN A ROOM</h3>
+      <ul style="list-style: none; padding-left: 0; margin: 0.25em 0;">
+        <li>On your turn, choose one:</li>
+      </ul>
+      <ul>
+        <li>Move through a door into an empty hallway. Your turn ends with no suggestion, but you may still accuse.</li>
+        <li>Take a secret passage to the opposite corner room and make a suggestion.</li>
+        <li>If another player's suggestion moved you here since your last turn, you may stay and make a suggestion. This option lasts only for your next turn.</li>
+      </ul>
+      <ul style="list-style: none; padding-left: 0; margin: 0.25em 0;">
+        <li>If every hallway exit is blocked, there's no secret passage, and you weren't moved here by a suggestion, you can't move or suggest. You may still accuse, or end your turn.</li>
+        <li>You can't skip moving if a move is available.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">MOVEMENT — IN A HALLWAY</h3>
+      <ul>
+        <li>You must move into one of the two rooms that hallway connects.</li>
+        <li>You must then make a suggestion in that room.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">SUGGESTIONS</h3>
+      <ul>
+        <li>Name any suspect (including yourself) and any weapon. The room is always the one you're in.</li>
+        <li>The named suspect is moved into your room. If they were in a hallway, that hallway opens up.</li>
+        <li>In turn order, starting with the player after you, each player tries to disprove your suggestion. Eliminated players take part too.</li>
+        <li>The first player holding a matching card must show you one in private. If they hold more than one, they choose which to show.</li>
+        <li>All players are told who disproved the suggestion, but not which card was shown. If no one can disprove it, all players are told that.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">ACCUSATIONS</h3>
+      <ul>
+        <li>You may accuse at any point during your turn.</li>
+        <li>Name a suspect, a weapon, and any room (not just the one you're in).</li>
+        <li>If you're right, you win and the solution is revealed to everyone.</li>
+        <li>If you're wrong, you're eliminated and take no more turns. Your character stays on the board, still blocks hallways, and can still be moved by suggestions. You must still help disprove suggestions.</li>
+      </ul>
+    </section>
+
+    <section class="rules-section">
+      <h3 class="rules-section-title">WINNING</h3>
+      <ul>
+        <li>The first player to make a correct accusation wins.</li>
+        <li>If only one player is left, they keep taking turns. They don't win automatically and must still accuse correctly.</li>
+        <li>If every player accuses wrongly, the game ends with no winner.</li>
+      </ul>
+    </section>
+
+  </div>
+</div>
       </div>
     </div>
     <div id="turn-actions" hidden>
