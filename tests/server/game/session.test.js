@@ -850,13 +850,20 @@ describe("Playing a Game", () => {
         const client = clients[0];
         client.socket.disconnect();
 
+        let cancelled = waitFor(clients[1].socket, PUBLIC.GAME_CANCELLED_DISCONNECT, 6100000); // Gotta wait for at least 60 seconds!
+
         await sleep(61000); // Expiry time is usually 60 seconds, wait 61 seconds to be sure.
 
         console.log(sessionsByToken);
         client.socket.connect();
         let reconnect = await emitAck(client.socket, CLIENT.RECONNECT_SESSION, {resumeToken: client.resumeToken});
         assert.equal(reconnect.ok, false);
-        assert.equal(game.phase, GAME_PHASE.ENDED);
+        assert.equal(games.has(gameId), false);
+
+        cancelled = await cancelled;
+        assert.equal(cancelled.gameId, gameId);
+        assert.equal(cancelled.playerId, clients[0].playerId);
+        assert.equal(cancelled.reason, 'disconnected');
     })
 });
 
