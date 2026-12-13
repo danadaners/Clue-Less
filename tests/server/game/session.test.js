@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import express from "express";
 import { beforeEach } from 'node:test'
 import { admitPlayer } from "../../../src/server/session/admitPlayer.js"
-import { games, createGameServer, generateGameId } from "../../../src/server/index.js"
+import { games, createGameServer, generateGameId, sessionsByToken } from "../../../src/server/index.js"
 import { Server } from "socket.io";
 import { io as Client} from "socket.io-client"
 import { Lobby } from "../../../src/server/game/Lobby.js";
@@ -558,7 +558,21 @@ describe("Playing a Game", () => {
         assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
     });
 
-    test("UC-07 Players can disprove suggestions", async() => {
+    test("Suggestions move the suggested player", async () => {
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        await flushSocket(hostSocket);
+        // Host makes a suggestion
+        resp = await emitAck(hostSocket, CLIENT.MAKE_SUGGESTION, { suspectId: SUSPECT_IDS[1], weaponId: WEAPON_IDS[0] });
+        assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
+
+        assert(game.board.tokenLocations.get(SUSPECT_IDS[1], 'room:hall'));
+    });
+
+    test("UC-07, UC-08 Players can disprove suggestions", async() => {
         // Host moves to hall
         let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
         assert(resp.ok, `Host failed to move. ${resp.error}`);
@@ -567,6 +581,7 @@ describe("Playing a Game", () => {
         await flushSocket(hostSocket);
         let disproveRequest = null;
         
+        // This is where we test UC-08 - players who do not have the card must be skipped.
         for (const client of clients)
         {
             await flushSocket(client.socket);
@@ -600,6 +615,72 @@ describe("Playing a Game", () => {
             // Send disproof result
             resp = await emitAck(disproveRequest.client.socket, CLIENT.SUBMIT_DISPROVAL, {cardId: disproveResp.matchingCardIds[0]});
             assert(resp.ok);
+
+            // Read disproof result
+            disproof = await disproof;
+            assert.equal(disproof.disproverId, disproveRequest.client.playerId);
+            assert.equal(disproof.card.id, disproveResp.matchingCardIds[0]);
+
+            // Read public disproof
+            publicDisproof = await publicDisproof;
+            assert.equal(publicDisproof.disproverId, disproveRequest.client.playerId);
+            assert.equal(publicDisproof.suggesterId, hostId);
+            assert(publicDisproof.card == null);
+        }
+    });
+
+    test("EF-07A Player disconnecting during disproof is acceptable.", async() => {
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        await flushSocket(hostSocket);
+        let disproveRequest = null;
+        
+        for (const client of clients)
+        {
+            await flushSocket(client.socket);
+            const hand = game.players.get(client.playerId).hand
+            if(!disproveRequest && hand.some(card => (card.id === SUSPECT_IDS[0] || card.id === WEAPON_IDS[0] || card.id === "hall")))
+            {
+                disproveRequest = {client, promise: waitFor(client.socket, PRIVATE.DISPROVAL_REQUEST)};
+                break;
+            }
+            game.players.get()
+        }
+
+        // Host makes a suggestion
+        resp = await emitAck(hostSocket, CLIENT.MAKE_SUGGESTION, { suspectId: SUSPECT_IDS[0], weaponId: WEAPON_IDS[0] });
+        assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
+
+        // Check for disproval request
+        if(disproveRequest)
+        {
+            const disproveResp = await disproveRequest.promise;
+            assert.equal(disproveResp.suggesterId, hostId);
+            assert.equal(disproveResp.suspectId, SUSPECT_IDS[0]);
+            assert.equal(disproveResp.weaponId, WEAPON_IDS[0]);
+            assert(disproveResp.matchingCardIds.length > 0);
+
+            // Have disprover disconnect.
+            disproveRequest.client.socket.disconnect();
+
+            await sleep(500);
+            
+            // Have disproover reconnect
+            disproveRequest.client.socket.connect();
+            let reconnect = await emitAck(disproveRequest.client.socket, CLIENT.RECONNECT_SESSION, {resumeToken: disproveRequest.client.resumeToken});
+            assert(reconnect.ok, "Disprover failed to reconnect.");
+
+            // Set up suggestor to wait for result
+            let disproof = waitFor(hostSocket, PRIVATE.DISPROVAL_RESULT);
+            // Set up client ot wait for public disproval
+            let publicDisproof = waitFor(clients[0].socket, PUBLIC.DISPROVAL_PUBLIC);
+
+            // Send disproof result
+            resp = await emitAck(disproveRequest.client.socket, CLIENT.SUBMIT_DISPROVAL, {cardId: disproveResp.matchingCardIds[0]});
+            assert(resp.ok, "Disproof was rejected");
 
             // Read disproof result
             disproof = await disproof;
@@ -749,6 +830,34 @@ describe("Playing a Game", () => {
         assert.equal(game.phase, GAME_PHASE.ENDED);
         assert(!game.phase.winnerId);
     })
+
+    test("UC-12 Players can reconnect", async () =>
+    {
+        const client = clients[0];
+        client.socket.disconnect();
+
+        await sleep(1000);
+
+        console.log(sessionsByToken);
+        client.socket.connect();
+        let reconnect = await emitAck(client.socket, CLIENT.RECONNECT_SESSION, {resumeToken: client.resumeToken});
+        assert(reconnect.ok);
+        assert.equal(reconnect.gameId, gameId);
+        assert.equal(reconnect.playerId, client.playerId);
+    });
+
+    test("AF-12A Player cannot rejoin after session expires", async () => {
+        const client = clients[0];
+        client.socket.disconnect();
+
+        await sleep(61000); // Expiry time is usually 60 seconds, wait 61 seconds to be sure.
+
+        console.log(sessionsByToken);
+        client.socket.connect();
+        let reconnect = await emitAck(client.socket, CLIENT.RECONNECT_SESSION, {resumeToken: client.resumeToken});
+        assert.equal(reconnect.ok, false);
+        assert.equal(game.phase, GAME_PHASE.ENDED);
+    })
 });
 
 describe("Helpers", () => {
@@ -799,4 +908,9 @@ async function flushSocket(socket, ms = 25)
     await new Promise((r) => setTimeout(r, ms));  // let queued packets dispatch
     socket.offAny(handler);
     return absorbed;
+}
+
+async function sleep(ms)
+{
+    await new Promise((r) => setTimeout(r, ms));
 }
