@@ -9,8 +9,11 @@ import { Server } from "socket.io";
 import { io as Client} from "socket.io-client"
 import { Lobby } from "../../../src/server/game/Lobby.js";
 import { CLIENT, PRIVATE, PUBLIC, ERROR_CODES } from "../../../src/shared/messages.js";
-import { SUSPECT_IDS } from '../../../src/server/game/catalog.js';
-import { GAME_PHASE, TURN_PHASE } from '../../../src/server/game/turn.js';
+import { ROOM_IDS, SUSPECT_IDS, WEAPON_IDS } from '../../../src/server/game/catalog.js';
+import { GAME_PHASE, TURN_PHASE, getActivePlayerId } from '../../../src/server/game/turn.js';
+import { START_POSITIONS } from '../../../src/server/game/board.js';
+import { listLegalMovesForPlayer } from '../../../src/server/game/play.js';
+import e from 'express';
 
 describe("Game Setup", () => {
     let io, serverSocket, hostSocket, server;
@@ -324,6 +327,7 @@ describe("Playing a Game", () => {
 
     });
     
+    // Before each test, a game is joined by six players, and then started
     beforeEach( async () => {
         clients = [];
         mock.method(console, "log", () => {}); // Suppress console logging since all the admitting of players makes it tough to read.
@@ -347,40 +351,41 @@ describe("Playing a Game", () => {
             
             const joined = await emitAck(c, CLIENT.JOIN_GAME, {displayName: `player${i}`, gameId});
             assert(joined.ok, `Player ${i} failed to join. ${joined.error}`);
-            clients.push(c);
+            clients.push({
+                socket: c,
+                playerId: joined.playerId,
+                resumeToken: joined.resumeToken
+            });
 
             const selectedPlayer = await emitAck(c, CLIENT.SELECT_CHARACTER, {characterId: SUSPECT_IDS[i]});
             assert(selectedPlayer.ok, `Player${i} failed to select character. ${selectedPlayer.error}`);
         };
 
-        everyone = [hostSocket, ...clients];
+        everyone = [hostSocket, ...(clients.map(o => o.socket))];
 
         // Start game
         const start = await emitAck(hostSocket, CLIENT.START_GAME);
         assert(start.ok, `Failed to start game. ${start.error}`);
-        mock.restoreAll?.();
 
         // Clear everything out of the queue.
         for (const socket of everyone)
         {
-                const absorbed = [];
-                const handler = (...args) => absorbed.push(args);
-                socket.onAny(handler);
-                await new Promise((r) => setTimeout(r, 25));  // let queued packets dispatch
-                socket.offAny(handler);
+                await flushSocket(socket);
         }
 
     });
 
+    // All players leave game
     afterEach( async () => {
         for(const c of clients)
         {
-            const disc = await emitAck(c, CLIENT.LEAVE_GAME);
+            const disc = await emitAck(c.socket, CLIENT.LEAVE_GAME);
             // assert(disc.ok, `Client failed to leave game. ${disc.error}`);
-            c.disconnect();
+            c.socket.disconnect();
         }
         const disc = await emitAck(hostSocket, CLIENT.LEAVE_GAME);
         // assert(disc.ok, `Host failed to leave game. ${disc.error}`);
+        mock.restoreAll?.();
     })
 
     after(async () => {
@@ -394,7 +399,7 @@ describe("Playing a Game", () => {
     test("UC-05 Player can move when it is their turn", async () => {
 
         // Listen for gamestate update
-        const gameStateUpdatePromises = clients.map((c) => waitFor(c, PUBLIC.GAME_STATE_UPDATE));
+        const gameStateUpdatePromises = clients.map((c) => waitFor(c.socket, PUBLIC.GAME_STATE_UPDATE, 500));
         const hostPromise = waitFor(hostSocket, PRIVATE.PLAYER_VIEW_UPDATE);
 
         // Host (player1) moves
@@ -407,7 +412,15 @@ describe("Playing a Game", () => {
         assert.equal(hostPayload.activePlayerId, hostId); // Player should still be able to suggest after this
         assert.equal(hostPayload.turnPhase, TURN_PHASE.AWAITING_SUGGESTION); // Player should be able to suggest after entering room
         assert(hostPayload.canSuggest);
-        assert(hostPayload.canSuggest);
+        assert(hostPayload.canEndTurn);
+
+        // Check game board state
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+        for(let i = 1; i < 6; i++)
+        {
+            // Check other players are in starting locations
+            assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[i]), Object.entries(START_POSITIONS)[i][1]);
+        }
 
         // Check that everyone got the update
         const payloads = await Promise.all(gameStateUpdatePromises);
@@ -418,7 +431,323 @@ describe("Playing a Game", () => {
             assert.equal(p.turnPhase, TURN_PHASE.AWAITING_SUGGESTION);
             assert.equal(p.phase, GAME_PHASE.IN_PROGRESS);
         }
+
+        // End turn
+        const endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+    })
+
+    test("AF-05A Player in room moves", async () => {
+        // Host moves
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Host ends turn
+        let endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+
+        // All other players end turn
+        for(let i = 1; i < 6; i++)
+        {
+            // Player must move before ending turn
+            let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
+            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
+            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
+
+            // End turn
+            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
+            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+        }
+
+        // Clean out host socket.
+        await flushSocket(hostSocket, 25);
+
+        // Listen for host private update
+        const hostPromise = waitFor(hostSocket, PRIVATE.PLAYER_VIEW_UPDATE, 500);
+
+        // Host (player1) moves from a room
+        resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'hallway:hall:lounge', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'hallway:hall:lounge');
+
+        // Confirm that host has been given a proper update
+        const hostPayload = await hostPromise;
+        assert.equal(hostPayload.canSuggest, false);
+        assert.equal(hostPayload.turnPhase, TURN_PHASE.TURN_COMPLETE);
+    });
+
+    test("EF-05B Players cannot move out of turn", async () => {
+        // Another player (besides the host) moves
+        const resp = await emitAck(clients[0].socket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert.equal(resp.ok, false, `Player was able to move when they should not be able to.`);
+    })
+
+    test("Players can move using secret passageways", async () => {
+        // Host moves towards the study
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:lounge', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Host ends turn
+        let endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+
+        // All players (except professor plum) end turn
+        for(let i = 1; i < 5; i++)
+        {
+            // Player must move before ending turn
+            let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
+            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
+            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
+
+            // End turn
+            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
+            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+        }
+
+        // Player 5 (Professor Plum) moves towards the lounge
+        resp = await emitAck(clients[4].socket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:study', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Player 5 ends turn
+        endTurn = await emitAck(clients[4].socket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+
+        // Host moves uses secret passage to conservatory
+        resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "secret_passage", destinationId: 'room:conservatory', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Host ends turn
+        endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+
+        // All players (except professor plum) end turn
+        for(let i = 1; i < 5; i++)
+        {
+            // Player must move before ending turn
+            let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
+            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
+            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
+
+            // End turn
+            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
+            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+        }
+
+        // Player 5 uses secret passage to conservatory
+        resp = await emitAck(clients[4].socket, CLIENT.MOVE_PLAYER, {moveType: "secret_passage", destinationId: 'room:kitchen', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+
+        // Player 5 ends turn
+        endTurn = await emitAck(clients[4].socket, CLIENT.END_TURN);
+        assert(endTurn.ok);
+
+        // Confirm game state has been updated
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:conservatory');
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[5]), 'room:kitchen');
+    })
+
+    test("UC-06 Players can make suggestions from rooms", async () => {
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        await flushSocket(hostSocket);
+        // Host makes a suggestion
+        resp = await emitAck(hostSocket, CLIENT.MAKE_SUGGESTION, { suspectId: SUSPECT_IDS[0], weaponId: WEAPON_IDS[0] });
+        assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
+    });
+
+    test("UC-07 Players can disprove suggestions", async() => {
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        await flushSocket(hostSocket);
+        let disproveRequest = null;
         
+        for (const client of clients)
+        {
+            await flushSocket(client.socket);
+            const hand = game.players.get(client.playerId).hand
+            if(!disproveRequest && hand.some(card => (card.id === SUSPECT_IDS[0] || card.id === WEAPON_IDS[0] || card.id === "hall")))
+            {
+                disproveRequest = {client, promise: waitFor(client.socket, PRIVATE.DISPROVAL_REQUEST)};
+                break;
+            }
+            game.players.get()
+        }
+
+        // Host makes a suggestion
+        resp = await emitAck(hostSocket, CLIENT.MAKE_SUGGESTION, { suspectId: SUSPECT_IDS[0], weaponId: WEAPON_IDS[0] });
+        assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
+
+        // Check for disproval request
+        if(disproveRequest != null)
+        {
+            const disproveResp = await disproveRequest.promise;
+            assert.equal(disproveResp.suggesterId, hostId);
+            assert.equal(disproveResp.suspectId, SUSPECT_IDS[0]);
+            assert.equal(disproveResp.weaponId, WEAPON_IDS[0]);
+            assert(disproveResp.matchingCardIds.length > 0);
+
+            // Set up suggestor to wait for result
+            let disproof = waitFor(hostSocket, PRIVATE.DISPROVAL_RESULT);
+            // Set up client ot wait for public disproval
+            let publicDisproof = waitFor(clients[0].socket, PUBLIC.DISPROVAL_PUBLIC);
+
+            // Send disproof result
+            resp = await emitAck(disproveRequest.client.socket, CLIENT.SUBMIT_DISPROVAL, {cardId: disproveResp.matchingCardIds[0]});
+            assert(resp.ok);
+
+            // Read disproof result
+            disproof = await disproof;
+            assert.equal(disproof.disproverId, disproveRequest.client.playerId);
+            assert.equal(disproof.card.id, disproveResp.matchingCardIds[0]);
+
+            // Read public disproof
+            publicDisproof = await publicDisproof;
+            assert.equal(publicDisproof.disproverId, disproveRequest.client.playerId);
+            assert.equal(publicDisproof.suggesterId, hostId);
+            assert(publicDisproof.card == null);
+        }
+    });
+
+    test("UC-09 Players can make an accusation", async () =>
+    {
+        const gameWonPromises = [];
+        for(const client of clients)
+        {
+            gameWonPromises.push(waitFor(client.socket, PUBLIC.GAME_WON));    
+        }
+
+        // Host makes accusation
+        let resp = await emitAck(hostSocket, CLIENT.MAKE_ACCUSATION, {suspectId: game.solution.suspect.id, weaponId: game.solution.weapon.id, roomId: game.solution.room.id});
+        assert(resp.ok, `Host failed to make accusation. ${resp.error}`);
+        console.log(resp);
+
+        for(const promise of gameWonPromises)
+        {
+            const payload = await promise;
+            assert.equal(payload.winnerId, hostId);
+            assert.equal(payload.solution.roomId, game.solution.room.id);
+            assert.equal(payload.solution.suspectId, game.solution.suspect.id);
+            assert.equal(payload.solution.weaponId, game.solution.weapon.id);
+        }
+        assert(game.phase, GAME_PHASE.ENDED);
+        assert.equal(game.winnerPlayerId, hostId);
+    });
+
+    test("AF-09A Players can make a false accusation", async () =>
+    {
+        const accusationResultPromises = [];
+        for(const client of clients)
+        {
+            accusationResultPromises.push(waitFor(client.socket, PUBLIC.ACCUSATION_RESULT));    
+        }
+
+        // Get false accusation
+        let suspectId, weaponId, roomId;
+        if(game.solution.suspect.id != SUSPECT_IDS[0])
+        {
+            suspectId = SUSPECT_IDS[0];
+        }
+        else
+        {
+            suspectId = SUSPECT_IDS[1];
+        }
+
+        if(game.solution.weapon.id != WEAPON_IDS[0])
+        {
+            weaponId = WEAPON_IDS[0];
+        }
+        else
+        {
+            weaponId = WEAPON_IDS[1];
+        }
+        if(game.solution.room.id != ROOM_IDS[0])
+        {
+            roomId = ROOM_IDS[0];
+        }
+        else
+        {
+            roomId = ROOM_IDS[1];
+        }
+
+        // Host makes false accusation
+        let resp = await emitAck(hostSocket, CLIENT.MAKE_ACCUSATION, {suspectId, weaponId, roomId});
+        assert(resp.ok, `Host failed to make accusation (${suspectId}, ${weaponId}, ${roomId}). ${resp.error}`);
+        assert.equal(resp.correct, false);
+
+        for(const promise of accusationResultPromises)
+        {
+            const payload = await promise;
+            assert.equal(payload.correct, false);
+            assert.equal(payload.playerId, hostId);
+            assert.equal(payload.suspectId, suspectId);
+            assert.equal(payload.weaponId, weaponId);
+            assert.equal(payload.roomId, roomId);
+        }
+        assert(game.players.get(hostId).eliminated, "Failed accuser was not eliminated");
+        assert(game.turnPhase, TURN_PHASE.AWAITING_MOVE);
+        assert(game.phase, GAME_PHASE.IN_PROGRESS);
+    });
+
+    test("EF-09A All players make false accusations, ending the game", async () => {
+        
+        // Get false accusation
+        let suspectId, weaponId, roomId;
+        if(game.solution.suspect.id != SUSPECT_IDS[0])
+        {
+            suspectId = SUSPECT_IDS[0];
+        }
+        else
+        {
+            suspectId = SUSPECT_IDS[1];
+        }
+
+        if(game.solution.weapon.id != WEAPON_IDS[0])
+        {
+            weaponId = WEAPON_IDS[0];
+        }
+        else
+        {
+            weaponId = WEAPON_IDS[1];
+        }
+        if(game.solution.room.id != ROOM_IDS[0])
+        {
+            roomId = ROOM_IDS[0];
+        }
+        else
+        {
+            roomId = ROOM_IDS[1];
+        }
+        
+        // Host makes false accusation
+        let resp = await emitAck(hostSocket, CLIENT.MAKE_ACCUSATION, {suspectId, weaponId, roomId});
+        assert(resp.ok, `Host failed to make accusation (${suspectId}, ${weaponId}, ${roomId}). ${resp.error}`);
+        assert.equal(resp.correct, false);
+        assert(game.players.get(hostId).eliminated, "Failed accuser was not eliminated");
+
+        // Listen for game_ended_no_winner
+        flushSocket(hostSocket);
+        let gameEnd = waitFor(hostSocket, PUBLIC.GAME_ENDED_NO_WINNER);
+
+        // All other clients make false accusations
+        for(let i = 0; i < 5; i++)
+        {
+            let resp = await emitAck(clients[i].socket, CLIENT.MAKE_ACCUSATION, {suspectId, weaponId, roomId});
+            assert(resp.ok, `Host failed to make accusation (${suspectId}, ${weaponId}, ${roomId}). ${resp.error}`);
+            assert.equal(resp.correct, false);
+            assert(game.players.get(clients[i].playerId).eliminated, "Failed accuser was not eliminated");
+        }
+        
+        // Confirm we received gameEnd
+        gameEnd = await gameEnd;
+        assert(gameEnd);
+        assert.equal(game.phase, GAME_PHASE.ENDED);
+        assert(!game.phase.winnerId);
     })
 });
 
@@ -460,4 +789,14 @@ function emitAck(socket, event, payload, ms = 1000) {
             resolve(res);
         });
     });
+}
+
+async function flushSocket(socket, ms = 25)
+{
+    const absorbed = [];
+    const handler = (...args) => absorbed.push(args);
+    socket.onAny(handler);
+    await new Promise((r) => setTimeout(r, ms));  // let queued packets dispatch
+    socket.offAny(handler);
+    return absorbed;
 }
