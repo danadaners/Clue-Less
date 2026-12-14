@@ -211,6 +211,7 @@ export function createGameServer() {
       }
       still.paused = false;
       still.disconnectDeadline = null;
+      still.phase = GAME_PHASE.ENDED;
       const ended = declareNoWinner(still, "reconnect_timeout");
       logEvent(gameId, { kind: "no_winner", solution: ended.solution, reason: "reconnect_timeout" });
       io.to(gameId).emit(PUBLIC.GAME_ENDED_NO_WINNER, {
