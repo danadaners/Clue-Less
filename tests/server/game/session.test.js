@@ -566,6 +566,21 @@ describe("Playing a Game", () => {
         assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
     });
 
+    test("Player cannot end turn before suggesting if they enter a room", async () => {    
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        // Host attempts to end turn
+        const end = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert.equal(end.ok, false, `Turn ended when it should not have been allowed.`);
+        assert.equal(game.turnPhase, TURN_PHASE.AWAITING_SUGGESTION);
+        assert.equal(game.phase, GAME_PHASE.IN_PROGRESS);
+        // Suggest, then end turn.
+        await suggestThenEndTurn(hostSocket);
+    });
+
     test("Suggestions move the suggested player", async () => {
         // Host moves to hall
         let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
