@@ -6,10 +6,12 @@
  */
 
 /** Override with RECONNECT_GRACE_MS (milliseconds) for tests / local smoke. */
-export const RECONNECT_GRACE_MS = Math.max(
-  1_000,
-  Number(process.env.RECONNECT_GRACE_MS) || 60_000,
-);
+export function getReconnectGraceMs() {
+  return Math.max(1_000, Number(process.env.RECONNECT_GRACE_MS) || 60_000);
+}
+
+/** Snapshot at module load (smoke scripts may still import this name). */
+export const RECONNECT_GRACE_MS = getReconnectGraceMs();
 
 /**
  * Register or refresh the resume-token → seat mapping.
@@ -50,7 +52,7 @@ export function pauseForDisconnect(game, playerId, onGraceExpired) {
   player.socket = null;
 
   game.paused = true;
-  const deadline = Date.now() + RECONNECT_GRACE_MS;
+  const deadline = Date.now() + getReconnectGraceMs();
   game.disconnectDeadline = Math.max(game.disconnectDeadline ?? 0, deadline);
 
   if (player.reconnectTimer) {

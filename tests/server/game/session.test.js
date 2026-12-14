@@ -396,6 +396,48 @@ describe("Playing a Game", () => {
 
     })
 
+    function socketForPlayer(playerId) {
+        if (playerId === hostId) return hostSocket;
+        return clients.find((c) => c.playerId === playerId)?.socket;
+    }
+
+    /** After a room entry, suggest (and disprove if needed) then end turn. */
+    async function suggestThenEndTurn(activeSocket) {
+        if (game.turnPhase === TURN_PHASE.AWAITING_SUGGESTION) {
+            const blocked = await emitAck(activeSocket, CLIENT.END_TURN);
+            assert.equal(blocked.ok, false, "End turn must fail while awaiting suggestion");
+
+            const sug = await emitAck(activeSocket, CLIENT.MAKE_SUGGESTION, {
+                suspectId: SUSPECT_IDS[1],
+                weaponId: WEAPON_IDS[0],
+            });
+            assert(sug.ok, `Failed to make suggestion. ${sug.error}`);
+
+            if (game.turnPhase === TURN_PHASE.AWAITING_DISPROVAL && game.pendingSuggestion) {
+                const { askedPlayerId, matchingCardIds } = game.pendingSuggestion;
+                const sock = socketForPlayer(askedPlayerId);
+                assert(sock, "Missing disprover socket");
+                const dis = await emitAck(sock, CLIENT.SUBMIT_DISPROVAL, {
+                    cardId: matchingCardIds[0],
+                });
+                assert(dis.ok, `Failed to submit disproval. ${dis.error}`);
+            }
+        }
+
+        const end = await emitAck(activeSocket, CLIENT.END_TURN);
+        assert(end.ok, `Failed to end turn. ${end.error}`);
+    }
+
+    async function moveThenSuggestThenEnd(activeSocket, move) {
+        const resp = await emitAck(activeSocket, CLIENT.MOVE_PLAYER, {
+            moveType: move.moveType,
+            destinationId: move.destinationId,
+            expectedVersion: game.stateVersion,
+        });
+        assert(resp.ok, `Failed to move. ${resp.error}`);
+        await suggestThenEndTurn(activeSocket);
+    }
+
     test("UC-05 Player can move when it is their turn", async () => {
 
         // Listen for gamestate update
@@ -412,7 +454,7 @@ describe("Playing a Game", () => {
         assert.equal(hostPayload.activePlayerId, hostId); // Player should still be able to suggest after this
         assert.equal(hostPayload.turnPhase, TURN_PHASE.AWAITING_SUGGESTION); // Player should be able to suggest after entering room
         assert(hostPayload.canSuggest);
-        assert(hostPayload.canEndTurn);
+        assert.equal(hostPayload.canEndTurn, false);
 
         // Check game board state
         assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
@@ -432,31 +474,21 @@ describe("Playing a Game", () => {
             assert.equal(p.phase, GAME_PHASE.IN_PROGRESS);
         }
 
-        // End turn
-        const endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
-        assert(endTurn.ok);
+        // Suggestion required before ending turn
+        await suggestThenEndTurn(hostSocket);
     })
 
     test("AF-05A Player in room moves", async () => {
-        // Host moves
+        // Host moves into a room, must suggest, then end turn
         let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
         assert(resp.ok, `Host failed to move. ${resp.error}`);
+        await suggestThenEndTurn(hostSocket);
 
-        // Host ends turn
-        let endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
-        assert(endTurn.ok);
-
-        // All other players end turn
+        // All other players move (into rooms from start hallways) then suggest/end
         for(let i = 1; i < 6; i++)
         {
-            // Player must move before ending turn
             let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
-            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
-            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
-
-            // End turn
-            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
-            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+            await moveThenSuggestThenEnd(clients[i-1].socket, moves[0]);
         }
 
         // Clean out host socket.
@@ -465,7 +497,7 @@ describe("Playing a Game", () => {
         // Listen for host private update
         const hostPromise = waitFor(hostSocket, PRIVATE.PLAYER_VIEW_UPDATE, 500);
 
-        // Host (player1) moves from a room
+        // Host (player1) moves from a room into a hallway — no suggestion required
         resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'hallway:hall:lounge', expectedVersion: game.stateVersion});
         assert(resp.ok, `Host failed to move. ${resp.error}`);
         assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'hallway:hall:lounge');
@@ -483,63 +515,39 @@ describe("Playing a Game", () => {
     })
 
     test("Players can move using secret passageways", async () => {
-        // Host moves towards the study
+        // Host moves into lounge, must suggest, then end turn
         let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:lounge', expectedVersion: game.stateVersion});
         assert(resp.ok, `Host failed to move. ${resp.error}`);
+        await suggestThenEndTurn(hostSocket);
 
-        // Host ends turn
-        let endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
-        assert(endTurn.ok);
-
-        // All players (except professor plum) end turn
+        // All players (except professor plum) move/suggest/end
         for(let i = 1; i < 5; i++)
         {
-            // Player must move before ending turn
             let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
-            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
-            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
-
-            // End turn
-            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
-            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+            await moveThenSuggestThenEnd(clients[i-1].socket, moves[0]);
         }
 
-        // Player 5 (Professor Plum) moves towards the lounge
+        // Player 5 (Professor Plum) moves into study
         resp = await emitAck(clients[4].socket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:study', expectedVersion: game.stateVersion});
-        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert(resp.ok, `Player 5 failed to move. ${resp.error}`);
+        await suggestThenEndTurn(clients[4].socket);
 
-        // Player 5 ends turn
-        endTurn = await emitAck(clients[4].socket, CLIENT.END_TURN);
-        assert(endTurn.ok);
-
-        // Host moves uses secret passage to conservatory
+        // Host uses secret passage to conservatory
         resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "secret_passage", destinationId: 'room:conservatory', expectedVersion: game.stateVersion});
         assert(resp.ok, `Host failed to move. ${resp.error}`);
+        await suggestThenEndTurn(hostSocket);
 
-        // Host ends turn
-        endTurn = await emitAck(hostSocket, CLIENT.END_TURN);
-        assert(endTurn.ok);
-
-        // All players (except professor plum) end turn
+        // All players (except professor plum) move/suggest/end
         for(let i = 1; i < 5; i++)
         {
-            // Player must move before ending turn
             let moves = listLegalMovesForPlayer(game, getActivePlayerId(game));
-            resp = await emitAck(clients[i-1].socket, CLIENT.MOVE_PLAYER, {moveType: moves[0].moveType, destinationId: moves[0].destinationId, expectedVersion: game.stateVersion });
-            assert(resp.ok, `Player ${i} failed to move. ${resp.error}`);
-
-            // End turn
-            endTurn = await emitAck(clients[i-1].socket, CLIENT.END_TURN);
-            assert(endTurn.ok, `Player${i} failed to end turn. ${endTurn.error}`);
+            await moveThenSuggestThenEnd(clients[i-1].socket, moves[0]);
         }
 
-        // Player 5 uses secret passage to conservatory
+        // Player 5 uses secret passage to kitchen
         resp = await emitAck(clients[4].socket, CLIENT.MOVE_PLAYER, {moveType: "secret_passage", destinationId: 'room:kitchen', expectedVersion: game.stateVersion});
-        assert(resp.ok, `Host failed to move. ${resp.error}`);
-
-        // Player 5 ends turn
-        endTurn = await emitAck(clients[4].socket, CLIENT.END_TURN);
-        assert(endTurn.ok);
+        assert(resp.ok, `Player 5 failed to move. ${resp.error}`);
+        await suggestThenEndTurn(clients[4].socket);
 
         // Confirm game state has been updated
         assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:conservatory');
@@ -556,6 +564,21 @@ describe("Playing a Game", () => {
         // Host makes a suggestion
         resp = await emitAck(hostSocket, CLIENT.MAKE_SUGGESTION, { suspectId: SUSPECT_IDS[0], weaponId: WEAPON_IDS[0] });
         assert(resp.ok, `Failed to make suggestion. ${resp.error}`);
+    });
+
+    test("Player cannot end turn before suggesting if they enter a room", async () => {    
+        // Host moves to hall
+        let resp = await emitAck(hostSocket, CLIENT.MOVE_PLAYER, {moveType: "adjacent", destinationId: 'room:hall', expectedVersion: game.stateVersion});
+        assert(resp.ok, `Host failed to move. ${resp.error}`);
+        assert.equal(game.board.tokenLocations.get(SUSPECT_IDS[0]), 'room:hall');
+
+        // Host attempts to end turn
+        const end = await emitAck(hostSocket, CLIENT.END_TURN);
+        assert.equal(end.ok, false, `Turn ended when it should not have been allowed.`);
+        assert.equal(game.turnPhase, TURN_PHASE.AWAITING_SUGGESTION);
+        assert.equal(game.phase, GAME_PHASE.IN_PROGRESS);
+        // Suggest, then end turn.
+        await suggestThenEndTurn(hostSocket);
     });
 
     test("Suggestions move the suggested player", async () => {
@@ -847,23 +870,34 @@ describe("Playing a Game", () => {
     });
 
     test("AF-12A Player cannot rejoin after session expires", async () => {
-        const client = clients[0];
-        client.socket.disconnect();
+        const previousGrace = process.env.RECONNECT_GRACE_MS;
+        process.env.RECONNECT_GRACE_MS = "1000";
 
-        let cancelled = waitFor(clients[1].socket, PUBLIC.GAME_CANCELLED_DISCONNECT, 6100000); // Gotta wait for at least 60 seconds!
+        try {
+            const client = clients[0];
+            const endedPromise = waitFor(clients[1].socket, PUBLIC.GAME_ENDED_NO_WINNER, 8000);
 
-        await sleep(61000); // Expiry time is usually 60 seconds, wait 61 seconds to be sure.
+            // Disable client auto-reconnect so the seat stays offline for the grace window.
+            client.socket.io.opts.reconnection = false;
+            client.socket.disconnect();
 
-        console.log(sessionsByToken);
-        client.socket.connect();
-        let reconnect = await emitAck(client.socket, CLIENT.RECONNECT_SESSION, {resumeToken: client.resumeToken});
-        assert.equal(reconnect.ok, false);
-        assert.equal(games.has(gameId), false);
+            const payload = await endedPromise;
+            assert.equal(payload.reason, "reconnect_timeout");
+            assert.ok(payload.solution);
+            assert.equal(game.phase, GAME_PHASE.ENDED);
+            assert.equal(game.endReason, "reconnect_timeout");
+            assert.equal(game.winnerPlayerId, null);
 
-        cancelled = await cancelled;
-        assert.equal(cancelled.gameId, gameId);
-        assert.equal(cancelled.playerId, clients[0].playerId);
-        assert.equal(cancelled.reason, 'disconnected');
+            client.socket.connect();
+            await waitFor(client.socket, "connect", 3000);
+            const reconnect = await emitAck(client.socket, CLIENT.RECONNECT_SESSION, {
+                resumeToken: client.resumeToken,
+            });
+            assert.equal(reconnect.ok, false);
+        } finally {
+            if (previousGrace === undefined) delete process.env.RECONNECT_GRACE_MS;
+            else process.env.RECONNECT_GRACE_MS = previousGrace;
+        }
     })
 });
 

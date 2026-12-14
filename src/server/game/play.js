@@ -164,8 +164,10 @@ export function movePlayer(game, playerId, { moveType, destinationId } = {}) {
 
 /**
  * Ends the active player's turn and skips eliminated players.
- * Allowed after a move finishes (hallway → turn_complete, or room →
- * awaiting_suggestion until suggestion/accusation exist).
+ * Allowed after a hallway move (turn_complete), after a required suggestion
+ * resolves, or when the player is blocked with no legal move.
+ * Not allowed while awaiting_suggestion — Clue-Less requires a suggestion
+ * after entering a room (hallway arrival, secret passage, or stay).
  *
  * @param {object} game
  * @param {string} playerId
@@ -176,10 +178,11 @@ export function endTurn(game, playerId) {
     throw new GameError(ERROR_CODES.NOT_YOUR_TURN, 'Not your turn.');
   }
   if (!canEndTurn(game, playerId)) {
-    throw new GameError(
-      ERROR_CODES.ACTION_NOT_ALLOWED,
-      'End turn is only allowed after you have moved.',
-    );
+    const message =
+      game.turnPhase === TURN_PHASE.AWAITING_SUGGESTION
+        ? 'A suggestion is required before ending the turn.'
+        : 'End turn is only allowed after you have moved.';
+    throw new GameError(ERROR_CODES.ACTION_NOT_ALLOWED, message);
   }
   try {
     const result = advanceTurn(game, playerId);
@@ -326,8 +329,9 @@ function publicSolution(solution) {
 }
 
 /**
- * True when the active player may end their turn: after moving, or when
- * they are blocked (no legal move), in which case they lose their move.
+ * True when the active player may end their turn: after a hallway move
+ * (turn_complete), after a suggestion has resolved, or when blocked with
+ * no legal move. False while awaiting a mandatory suggestion.
  *
  * @param {object} game
  * @param {string} playerId
@@ -336,10 +340,7 @@ export function canEndTurn(game, playerId) {
   if (game?.paused || !isPlayersTurn(game, playerId)) {
     return false;
   }
-  if (
-    game.turnPhase === TURN_PHASE.TURN_COMPLETE ||
-    game.turnPhase === TURN_PHASE.AWAITING_SUGGESTION
-  ) {
+  if (game.turnPhase === TURN_PHASE.TURN_COMPLETE) {
     return true;
   }
   return (
