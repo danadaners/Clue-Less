@@ -1077,6 +1077,25 @@ function syncActionButtons() {
     openSuggestionBtn.hidden = !canSuggest;
     if (!canSuggest && suggestDialog?.open) suggestDialog.close();
   }
+
+  syncSuggestionCloseButton();
+}
+
+/** Suggestion is mandatory after entering a room — hide Close in that case. */
+function suggestionIsMandatory() {
+  return (
+    serverCanSuggest ||
+    turnPhase === "awaiting_suggestion" ||
+    (turnPhase === "awaiting_move" && pendingMoveEntersRoom())
+  );
+}
+
+function syncSuggestionCloseButton() {
+  const closeBtn = $("close-suggestion");
+  if (!closeBtn) return;
+  const mandatory = suggestionIsMandatory() && !gameOver && !gamePaused;
+  closeBtn.hidden = mandatory;
+  closeBtn.disabled = mandatory;
 }
 
 function selectPendingMove(move) {
@@ -1107,9 +1126,13 @@ function syncMoveChrome() {
     return;
   }
 
+  // Room / stay selections require a suggestion — End Turn only for hallway
+  // destinations (or when the server already says canEndTurn).
   const canEnd =
     serverCanEndTurn ||
-    (turnPhase === "awaiting_move" && Boolean(pendingMove));
+    (turnPhase === "awaiting_move" &&
+      Boolean(pendingMove) &&
+      !pendingMoveEntersRoom());
   endTurnBtn.hidden = !canEnd;
 
   if (pendingMoveHint) {
@@ -1119,7 +1142,12 @@ function syncMoveChrome() {
           ? "Stay in room"
           : locationLabel(pendingMove.destinationId);
       pendingMoveHint.hidden = false;
-      pendingMoveHint.textContent = `Selected: ${label}. Click another highlight to change, or End Turn to lock it in.`;
+      pendingMoveHint.textContent = pendingMoveEntersRoom()
+        ? `Selected: ${label}. Suggestion required — open Suggestion to lock it in, or click another highlight to change.`
+        : `Selected: ${label}. Click another highlight to change, or End Turn to lock it in.`;
+    } else if (turnPhase === "awaiting_suggestion" && serverCanSuggest) {
+      pendingMoveHint.hidden = false;
+      pendingMoveHint.textContent = "Suggestion required before ending turn.";
     } else {
       pendingMoveHint.hidden = true;
       pendingMoveHint.textContent = "";
@@ -1334,6 +1362,7 @@ function openSuggestionDialog() {
     suggestRoomLabel.textContent = roomId ? cardName({ id: roomId }) : "current room";
   }
   renderSuggestionPicker();
+  syncSuggestionCloseButton();
   suggestDialog.showModal();
 }
 
@@ -1427,7 +1456,13 @@ function showDisproofOverlay({ text, matchingCardIds = [], resetSelection = true
 }
 
 openSuggestionBtn?.addEventListener("click", () => openSuggestionDialog());
-$("close-suggestion")?.addEventListener("click", () => suggestDialog.close());
+$("close-suggestion")?.addEventListener("click", () => {
+  if (suggestionIsMandatory()) return;
+  suggestDialog.close();
+});
+suggestDialog?.addEventListener("cancel", (event) => {
+  if (suggestionIsMandatory()) event.preventDefault();
+});
 
 openAccusationBtn?.addEventListener("click", () => openAccusationDialog());
 $("close-accusation")?.addEventListener("click", () => accuseDialog.close());
@@ -1516,8 +1551,9 @@ function describeSolution({ suspectId, weaponId, roomId }) {
  * above the board and opens the end screen.
  * result: { winnerId (null if no one won), solution, hands: { playerId: cards } }
  */
-function showGameOver({ winnerId = null, solution, hands = {} }) {
+function showGameOver({ winnerId = null, solution, hands = {}, reason = null } = {}) {
   gameOver = true;
+  gamePaused = false;
   clearMoveUi();
   eliminationNote.hidden = true;
   turnStatus.textContent = "";
@@ -1536,7 +1572,7 @@ function showGameOver({ winnerId = null, solution, hands = {} }) {
   gameResult.hidden = false;
   renderGamePlayers(gamePlayers);
 
-  renderEndScreen({ winnerId, solution, hands, title });
+  renderEndScreen({ winnerId, solution, hands, title, reason });
   // Close any other dialog that was open when the game ended
   for (const d of document.querySelectorAll("dialog[open]")) {
     if (d !== endGameDialog) d.close();
@@ -1545,12 +1581,14 @@ function showGameOver({ winnerId = null, solution, hands = {} }) {
 }
 
 /** Fills the end screen: headline, the three solution cards, and each player's result. */
-function renderEndScreen({ winnerId, solution, hands, title }) {
+function renderEndScreen({ winnerId, solution, hands, title, reason = null }) {
   const youWon = winnerId && winnerId === myPlayerId;
   const winner = gamePlayers.find((p) => p.id === winnerId);
   $("end-title").textContent = title;
   $("end-subtitle").textContent = !winnerId
-    ? "Every player made a wrong accusation."
+    ? reason === "reconnect_timeout"
+      ? "A player did not reconnect in time, so the mystery was never solved."
+      : "Every player made a wrong accusation."
     : youWon
       ? "Your accusation was correct."
       : `${winner?.displayName || "They"} made the correct accusation.`;
@@ -1646,6 +1684,10 @@ $("show-results").addEventListener("click", () => {
 });
 
 endTurnBtn.addEventListener("click", async () => {
+  if (pendingMove && pendingMoveEntersRoom()) {
+    gameActionError.textContent = "Suggestion required after entering a room.";
+    return;
+  }
   const moved = await commitPendingMoveIfNeeded();
   if (!moved) return;
   await emitEndTurn();
@@ -1924,8 +1966,8 @@ socket.on(PUBLIC.GAME_WON, ({ winnerId, solution, hands }) => {
 });
 
 // Loss for everyone: all players accused wrong
-socket.on(PUBLIC.GAME_ENDED_NO_WINNER, ({ solution, hands }) => {
-  showGameOver({ winnerId: null, solution, hands });
+socket.on(PUBLIC.GAME_ENDED_NO_WINNER, ({ solution, hands, reason } = {}) => {
+  showGameOver({ winnerId: null, solution, hands, reason });
 });
 
 socket.on(PRIVATE.PLAYER_VIEW_UPDATE, (payload) => {

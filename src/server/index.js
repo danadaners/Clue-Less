@@ -19,6 +19,7 @@ import {
   beginPlay,
   canEndTurn,
   canSuggest,
+  declareNoWinner,
   endTurn,
   listLegalMovesForPlayer,
   movePlayer,
@@ -198,12 +199,30 @@ export function createGameServer() {
     const { deadline } = pauseForDisconnect(game, playerId, (expiredPlayerId) => {
       const still = games.get(gameId);
       if (!still?.started) return;
+      if (still.phase === GAME_PHASE.ENDED) return;
       const seat = still.players.get(expiredPlayerId);
       if (!seat || seat.connected) return;
-      cancelInProgressGame(gameId, expiredPlayerId, {
-        reason: "disconnected",
+      // Target acceptance: grace expiry ends without a winner (not lobby cancel).
+      for (const p of still.players.values()) {
+        if (p.reconnectTimer) {
+          clearTimeout(p.reconnectTimer);
+          p.reconnectTimer = null;
+        }
+      }
+      still.paused = false;
+      still.disconnectDeadline = null;
+      const ended = declareNoWinner(still, "reconnect_timeout");
+      logEvent(gameId, { kind: "no_winner", solution: ended.solution, reason: "reconnect_timeout" });
+      io.to(gameId).emit(PUBLIC.GAME_ENDED_NO_WINNER, {
+        solution: ended.solution,
+        reason: "reconnect_timeout",
         displayName: seat.displayName,
+        playerId: expiredPlayerId,
       });
+      broadcastGameState(gameId);
+      console.log(
+        `Server: game ${gameId} ended with no winner (${seat.displayName} reconnect grace expired)`,
+      );
     });
 
     io.to(gameId).emit(PUBLIC.PLAYER_DISCONNECTED, {
@@ -461,7 +480,13 @@ export function createGameServer() {
 
       const game = games.get(seat.gameId);
       const player = game?.players.get(seat.playerId);
-      if (!game?.started || !game.board || !player || player.resumeToken !== resumeToken) {
+      if (
+        !game?.started ||
+        !game.board ||
+        !player ||
+        player.resumeToken !== resumeToken ||
+        game.phase === GAME_PHASE.ENDED
+      ) {
         unbindResumeToken(sessionsByToken, resumeToken);
         return reply({
           ok: false,

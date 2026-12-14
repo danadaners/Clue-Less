@@ -226,6 +226,8 @@ check('adjacent move into a room enters awaiting_suggestion', () => {
   });
   assert.equal(result.turnPhase, TURN_PHASE.AWAITING_SUGGESTION);
   assert.equal(game.board.getTokenLocation('miss_scarlet'), roomLocationId('lounge'));
+  assert.equal(canEndTurn(game, 'p-scarlet'), false);
+  assert.throws(() => endTurn(game, 'p-scarlet'));
 });
 
 check('adjacent move into a hallway enters turn_complete', () => {
